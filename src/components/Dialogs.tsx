@@ -63,13 +63,93 @@ function Dialog({ d }: { d: DialogRequest }) {
   );
 }
 
+const SHORTCUTS: [string, [string, string][]][] = [
+  [
+    'Diagram',
+    [
+      ['Double-click', 'Rename a node or edit a connection'],
+      ['R / S', 'Draw resource / state connections'],
+      ['Delete', 'Remove the selection'],
+      ['Shift + drag', 'Select an area'],
+      ['Ctrl+C / Ctrl+V', 'Copy / paste'],
+      ['Ctrl+D', 'Duplicate'],
+      ['Ctrl+A', 'Select all'],
+      ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+      ['F', 'Fit the diagram in view'],
+    ],
+  ],
+  [
+    'Simulation',
+    [
+      ['Space', 'Play / pause'],
+      ['Enter or .', 'Step (end turn)'],
+      ['Esc', 'Reset the run'],
+    ],
+  ],
+  [
+    'File',
+    [
+      ['Ctrl+O', 'Open'],
+      ['Ctrl+S', 'Save'],
+      ['Ctrl+Shift+S', 'Save as'],
+      ['?', 'Show this list'],
+    ],
+  ],
+];
+
+function Shortcuts({ onClose }: { onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => close.current?.focus(), []);
+  return (
+    <div className="dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="dialog wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shortcuts-title"
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') onClose();
+        }}
+      >
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <div className="shortcut-groups">
+          {SHORTCUTS.map(([group, rows]) => (
+            <section key={group}>
+              <h3>{group}</h3>
+              <dl>
+                {rows.map(([keys, what]) => (
+                  <div key={keys}>
+                    <dt>
+                      <kbd>{keys}</kbd>
+                    </dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+        <div className="dialog-actions">
+          <button ref={close} className="primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DialogHost() {
   const dialog = useUi((s) => s.dialog);
+  const shortcutsOpen = useUi((s) => s.shortcutsOpen);
+  const setShortcutsOpen = useUi((s) => s.setShortcutsOpen);
   const toasts = useUi((s) => s.toasts);
   const dismiss = useUi((s) => s.dismissToast);
   return (
     <>
       {dialog && <Dialog key={dialog.title} d={dialog} />}
+      {shortcutsOpen && !dialog && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>

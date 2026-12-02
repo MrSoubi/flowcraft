@@ -3,13 +3,28 @@ import { identOf, type EdgeData, type NodeData } from '../engine/types';
 import { useApp, type FEdge, type FNode } from '../store';
 import { useUi } from '../ui';
 
-function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+function Field({ label, hint, children, group }: { label: string; hint?: React.ReactNode; children: React.ReactNode; group?: boolean }) {
+  // a group holds several controls: a <label> would forward clicks on its text to the first one
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className="field">
+    <Tag className="field" role={group ? 'group' : undefined} aria-label={group ? label : undefined}>
       <span className="field-label">{label}</span>
       {children}
       {hint && <span className="hint">{hint}</span>}
-    </label>
+    </Tag>
+  );
+}
+
+/** Two or three mutually exclusive options, all visible at once. */
+function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="seg fill">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" className={v === value ? 'on' : ''} aria-pressed={v === value} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -136,13 +151,13 @@ function NodeInspector({ node }: { node: FNode }) {
         </Field>
       )}
       {k === 'pool' && (
-        <Field label="Mode">
-          <Select value={d.mode} onChange={(v) => set({ mode: v })} options={[['pull', 'Pull from inputs'], ['push', 'Push to outputs']]} />
+        <Field label="Mode" group hint={d.mode === 'push' ? 'Sends resources along its outputs.' : 'Takes resources from its inputs.'}>
+          <Segmented value={d.mode} onChange={(v) => set({ mode: v })} options={[['pull', 'Pull'], ['push', 'Push']]} />
         </Field>
       )}
       {['pool', 'drain', 'converter', 'gate', 'source', 'delay', 'queue'].includes(k) && (
-        <Field label="Distribution" hint={d.distribution === 'all' ? 'Moves nothing unless every amount fits.' : 'Moves as much as possible.'}>
-          <Select value={d.distribution} onChange={(v) => set({ distribution: v })} options={[['any', 'Any'], ['all', 'All']]} />
+        <Field label="Distribution" group hint={d.distribution === 'all' ? 'Moves nothing unless every amount fits.' : 'Moves as much as possible.'}>
+          <Segmented value={d.distribution} onChange={(v) => set({ distribution: v })} options={[['any', 'As much as possible'], ['all', 'All or nothing']]} />
         </Field>
       )}
       {['pool', 'source', 'converter', 'group'].includes(k) && (
@@ -155,14 +170,25 @@ function NodeInspector({ node }: { node: FNode }) {
           <Field label="Start">
             <Num value={d.initial} min={0} onChange={(v) => set({ initial: Math.max(0, Math.floor(v)) })} />
           </Field>
-          <Field label="Capacity" hint="-1 = none">
-            <Num value={d.capacity} min={-1} onChange={(v) => set({ capacity: Math.floor(v) })} />
+          <Field label="Capacity" group>
+            {d.capacity >= 0 ? (
+              <div className="row tight">
+                <Num value={d.capacity} min={0} onChange={(v) => set({ capacity: Math.max(0, Math.floor(v)) })} />
+                <button className="icon" title="Remove the limit" aria-label="Remove the capacity limit" onClick={() => set({ capacity: -1 })}>
+                  ×
+                </button>
+              </div>
+            ) : (
+              <button className="unlimited" onClick={() => set({ capacity: Math.max(10, d.initial) })} title="Set a maximum this pool can hold">
+                Unlimited
+              </button>
+            )}
           </Field>
         </div>
       )}
       {k === 'gate' && (
-        <Field label="Gate type" hint={d.gateType === 'random' ? 'Output labels are probabilities (30%) or weights.' : 'Output labels are weights; distributes in proportion.'}>
-          <Select value={d.gateType} onChange={(v) => set({ gateType: v })} options={[['deterministic', 'Deterministic'], ['random', 'Random']]} />
+        <Field label="Gate type" group hint={d.gateType === 'random' ? 'Output labels are probabilities (30%) or weights.' : 'Output labels are weights; distributes in proportion.'}>
+          <Segmented value={d.gateType} onChange={(v) => set({ gateType: v })} options={[['deterministic', 'Deterministic'], ['random', 'Random']]} />
         </Field>
       )}
       {k === 'register' && d.activation !== 'interactive' && (

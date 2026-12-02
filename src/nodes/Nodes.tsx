@@ -110,13 +110,22 @@ export function Shape({ kind, w, h, stroke, data }: { kind: NodeKind; w: number;
 }
 
 function Badges({ data }: { data: NodeData }) {
-  const b: string[] = [];
-  if (data.activation === 'automatic') b.push('*');
-  if (data.activation === 'onstart') b.push('s');
-  if (data.mode === 'push' && data.kind === 'pool') b.push('p');
-  if (data.distribution === 'all' && ['pool', 'drain', 'converter', 'gate', 'source'].includes(data.kind)) b.push('&');
+  const b: [string, string][] = [];
+  if (data.activation === 'automatic') b.push(['*', 'Automatic: fires every step']);
+  if (data.activation === 'onstart') b.push(['s', 'On start: fires once, on the first step']);
+  if (data.mode === 'push' && data.kind === 'pool') b.push(['p', 'Push: sends resources along its outputs']);
+  if (data.distribution === 'all' && ['pool', 'drain', 'converter', 'gate', 'source'].includes(data.kind))
+    b.push(['&', 'All or nothing: moves nothing unless every amount fits']);
   if (!b.length) return null;
-  return <div className="badges">{b.join(' ')}</div>;
+  return (
+    <div className="badges">
+      {b.map(([mark, meaning]) => (
+        <span key={mark} title={meaning}>
+          {mark}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function Handles() {
@@ -124,6 +133,9 @@ function Handles() {
   return (
     <>
       <Handle type="source" position={Position.Right} id="s" className="conn-dot" />
+      <Handle type="source" position={Position.Top} id="st" className="conn-dot" />
+      <Handle type="source" position={Position.Bottom} id="sb" className="conn-dot below" />
+      <Handle type="source" position={Position.Left} id="sl" className="conn-dot" />
       <Handle
         type="target"
         position={Position.Left}

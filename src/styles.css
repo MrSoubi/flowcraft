@@ -554,8 +554,15 @@ button.icon-btn.on {
   inset: 0;
   overflow: visible;
 }
-.mach-node.selected .shape {
-  filter: drop-shadow(0 0 3px var(--accent));
+/* selection: a crisp frame, readable in both themes (a glow disappears on dark canvases) */
+.mach-node.selected::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  pointer-events: none;
 }
 .mach-node.interactive {
   cursor: pointer;
@@ -627,6 +634,10 @@ button.icon-btn.on {
   white-space: nowrap;
   font-size: 12px;
   pointer-events: none;
+  /* keeps the name readable where a connection passes behind it */
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
 }
 .mach-node.register.interactive .reg-buttons {
   top: calc(100% + 18px);
@@ -638,7 +649,10 @@ button.icon-btn.on {
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
-  pointer-events: none;
+  display: flex;
+  gap: 3px;
+  cursor: help;
+  z-index: 2;
 }
 .shape-text.small {
   font-size: 13px;
@@ -665,8 +679,6 @@ button.icon-btn.on {
 .react-flow__handle.conn-dot {
   width: 12px;
   height: 12px;
-  right: 0;
-  top: 50%;
   background: var(--accent);
   border: 2px solid var(--panel);
   opacity: 0;
@@ -807,14 +819,36 @@ button.icon-btn.on {
 }
 
 /* bottom panel */
-.bottom {
+.bottom-panel {
   background: var(--panel);
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
 }
-.bottom.open {
+.bottom-panel {
+  position: relative;
+}
+.bottom-panel.open {
   height: clamp(190px, 36vh, 300px);
+}
+.resize-grip {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: row-resize;
+  z-index: 8;
+}
+.resize-grip:hover,
+.resize-grip:focus-visible,
+body.resizing-rows .resize-grip {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+body.resizing-rows {
+  cursor: row-resize;
+  user-select: none;
 }
 .tabs {
   display: flex;
@@ -1157,4 +1191,119 @@ table.ends .num {
   .file-button {
     max-width: 150px;
   }
+}
+
+/* thin, theme-coloured scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* a moved resource fades out on arrival instead of sitting on the line */
+.flow-dot {
+  animation-name: flow-fade;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes flow-fade {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* the handle under the node sits below its name */
+.react-flow__handle.conn-dot.below {
+  z-index: 3;
+}
+
+/* inspector controls */
+.seg.fill {
+  display: flex;
+}
+.seg.fill button {
+  flex: 1;
+  padding: 4px 6px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.seg.fill button.on {
+  color: var(--accent);
+  font-weight: 600;
+  z-index: 1;
+}
+button.unlimited {
+  text-align: left;
+  color: var(--muted);
+}
+
+/* batch results */
+.stale-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--series-4) 55%, var(--border));
+  background: color-mix(in srgb, var(--series-4) 12%, var(--panel));
+  font-size: 12px;
+}
+
+/* templates */
+.template-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.template-desc {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* shortcuts */
+.dialog.wide {
+  width: min(640px, calc(100vw - 32px));
+}
+.shortcut-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 4px 24px;
+  margin-top: 10px;
+}
+.shortcut-groups h3 {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.shortcut-groups dl {
+  margin: 0;
+}
+.shortcut-groups dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.shortcut-groups dd {
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+}
+kbd {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  white-space: nowrap;
 }

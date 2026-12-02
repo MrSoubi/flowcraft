@@ -94,6 +94,8 @@ function FileMenu() {
             <div className="menu-sep" />
             <MenuItem label="Export as PNG" onClick={run(() => exportImage('png'))} />
             <MenuItem label="Export as SVG" onClick={run(() => exportImage('svg'))} />
+            <div className="menu-sep" />
+            <MenuItem label="Keyboard shortcuts" shortcut="?" onClick={run(() => useUi.getState().setShortcutsOpen(true))} />
           </div>
         );
       }}

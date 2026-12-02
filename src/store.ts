@@ -77,6 +77,8 @@ interface State extends Snapshot {
   batchRuns: number;
   batchResult: BatchResult | null;
   batchLabels: Record<string, string>;
+  /** The diagram changed since the batch result was computed. */
+  batchStale: boolean;
   snapshots: BatchSnapshot[];
   bottomTab: 'chart' | 'batch';
   bottomOpen: boolean;
@@ -165,7 +167,7 @@ export const useApp = create<State & Actions>()((set, get) => {
   const edited = () => {
     const s = get();
     if (s.sim) set({ sim: null, view: null, playing: false, queued: [], actionsUsed: 0 });
-    set({ dirty: true });
+    set({ dirty: true, batchStale: !!s.batchResult });
     if (validateTimer) clearTimeout(validateTimer);
     validateTimer = setTimeout(() => {
       try {
@@ -198,6 +200,7 @@ export const useApp = create<State & Actions>()((set, get) => {
     batchRuns: 500,
     batchResult: null,
     batchLabels: {},
+    batchStale: false,
     snapshots: [],
     bottomTab: 'chart',
     bottomOpen: true,
@@ -524,7 +527,7 @@ export const useApp = create<State & Actions>()((set, get) => {
         const m = ev.data;
         if (m.type === 'progress') set({ batchProgress: m.done });
         else if (m.type === 'done') {
-          set({ batchRunning: false, batchResult: m.result, batchLabels: labels });
+          set({ batchRunning: false, batchResult: m.result, batchLabels: labels, batchStale: false });
           worker?.terminate();
           worker = null;
         } else if (m.type === 'error') {

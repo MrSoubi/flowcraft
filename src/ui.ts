@@ -19,9 +19,25 @@ interface UiState {
   editing: string | null;
   /** Diagram settings shown in the inspector even though something is selected. */
   settingsOpen: boolean;
+  shortcutsOpen: boolean;
+  /** Height of the charts panel in px; null = default. */
+  bottomHeight: number | null;
   setEditing(id: string | null): void;
   setSettingsOpen(open: boolean): void;
+  setShortcutsOpen(open: boolean): void;
+  setBottomHeight(h: number): void;
   dismissToast(id: number): void;
+}
+
+const BOTTOM_KEY = 'flowcraft:bottom-height';
+
+function readNumber(key: string): number | null {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 export const useUi = create<UiState>()((set, get) => ({
@@ -29,11 +45,24 @@ export const useUi = create<UiState>()((set, get) => ({
   toasts: [],
   editing: null,
   settingsOpen: false,
+  shortcutsOpen: false,
+  bottomHeight: readNumber(BOTTOM_KEY),
   setEditing(editing) {
     set({ editing });
   },
   setSettingsOpen(settingsOpen) {
     set({ settingsOpen });
+  },
+  setShortcutsOpen(shortcutsOpen) {
+    set({ shortcutsOpen });
+  },
+  setBottomHeight(bottomHeight) {
+    set({ bottomHeight });
+    try {
+      localStorage.setItem(BOTTOM_KEY, String(Math.round(bottomHeight)));
+    } catch {
+      /* storage unavailable: the size just is not remembered */
+    }
   },
   dismissToast(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) });

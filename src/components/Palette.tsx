@@ -141,7 +141,10 @@ export function Palette() {
             onClick={() => insertFragment(t.nodes, t.edges, center())}
             title={t.description}
           >
-            <span>{t.name}</span>
+            <span className="template-text">
+              <span>{t.name}</span>
+              <span className="template-desc">{t.description}</span>
+            </span>
             {!t.builtin && (
               <button
                 className="icon"

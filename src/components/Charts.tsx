@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Area,
   Bar,
@@ -16,7 +16,7 @@ import {
 import type { BatchResult } from '../engine/batch';
 import { exportCsv } from '../fileio';
 import { useApp } from '../store';
-import { askText } from '../ui';
+import { askText, useUi } from '../ui';
 
 /** Categorical slots (validated reference palette); defined as CSS vars --series-1..8 with light/dark steps. */
 const SLOTS = 8;
@@ -136,10 +136,9 @@ export function LiveChart() {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--grid)" vertical={false} />
-            <XAxis dataKey="t" {...axisProps} />
+            <XAxis dataKey="t" {...axisProps} minTickGap={28} />
             <YAxis {...axisProps} width={44} tickFormatter={fmt} />
             <Tooltip {...tooltipProps} formatter={(v) => fmt(Number(v))} labelFormatter={(l) => `Step ${l}`} />
-            {shown.length > 1 && <Legend iconType="plainline" wrapperStyle={{ fontSize: 12, color: 'var(--fg)' }} />}
             {shown.map((d) => (
               <Line
                 key={d.key}
@@ -186,6 +185,8 @@ export function BatchPanel() {
   const saveSnapshot = useApp((s) => s.saveSnapshot);
   const removeSnapshot = useApp((s) => s.removeSnapshot);
   const labels = useApp((s) => s.batchLabels);
+  const stale = useApp((s) => s.batchStale);
+  const startBatch = useApp((s) => s.startBatch);
   const keys = useMemo(() => (result ? Object.keys(result.series) : null), [result]);
   const defs = useSeriesDefs(keys).filter((d) => !result || result.series[d.key]);
   const [hidden, setHidden] = useHidden(defs);
@@ -265,6 +266,14 @@ export function BatchPanel() {
       </div>
 
       <div className="chart-wrap">
+        {stale && (
+          <div className="stale-note" role="status">
+            <span>The diagram changed since this batch ran, so these results are out of date.</span>
+            <button onClick={startBatch} disabled={running}>
+              {running ? `Running… ${progress}/${runs}` : 'Run again'}
+            </button>
+          </div>
+        )}
         <div className="chart-head">
           <div className="seg small">
             <button className={view === 'curves' ? 'on' : ''} onClick={() => setView('curves')}>
@@ -305,14 +314,13 @@ export function BatchPanel() {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="var(--grid)" vertical={false} />
-              <XAxis dataKey="t" {...axisProps} />
+              <XAxis dataKey="t" {...axisProps} minTickGap={28} />
               <YAxis {...axisProps} width={44} tickFormatter={fmt} />
               <Tooltip
                 {...tooltipProps}
                 labelFormatter={(l) => `Step ${l}`}
                 formatter={(v, name) => [Array.isArray(v) ? `${fmt(v[0])} – ${fmt(v[1])}` : fmt(Number(v)), name]}
               />
-              {shown.length > 1 && <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />}
               {shown.map((d) => (
                 <Area
                   key={d.key + 'b'}
@@ -382,7 +390,7 @@ function CompareChart({
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid stroke="var(--grid)" vertical={false} />
-        <XAxis dataKey="t" {...axisProps} />
+        <XAxis dataKey="t" {...axisProps} minTickGap={28} />
         <YAxis {...axisProps} width={44} tickFormatter={fmt} />
         <Tooltip
           {...tooltipProps}
@@ -422,8 +430,47 @@ export function BottomPanel() {
   const tab = useApp((s) => s.bottomTab);
   const open = useApp((s) => s.bottomOpen);
   const setBottom = useApp((s) => s.setBottom);
+  const height = useUi((s) => s.bottomHeight);
+  const setHeight = useUi((s) => s.setBottomHeight);
+  const panel = useRef<HTMLElement>(null);
+  const clamp = (h: number) => Math.max(140, Math.min(window.innerHeight - 220, h));
+
+  // drag the top edge to resize; the canvas always keeps some room
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panel.current) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = panel.current.getBoundingClientRect().height;
+    const move = (ev: PointerEvent) => setHeight(clamp(startH + startY - ev.clientY));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing-rows');
+    };
+    document.body.classList.add('resizing-rows');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
   return (
-    <section className={`bottom ${open ? 'open' : 'closed'}`}>
+    <section ref={panel} className={`bottom-panel ${open ? 'open' : 'closed'}`} style={open && height ? { height: clamp(height) } : undefined}>
+      {open && (
+        <div
+          className="resize-grip"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize charts panel"
+          tabIndex={0}
+          title="Drag to resize"
+          onPointerDown={startResize}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            const h = panel.current?.getBoundingClientRect().height ?? 240;
+            setHeight(clamp(h + (e.key === 'ArrowUp' ? 20 : -20)));
+          }}
+        />
+      )}
       <div className="tabs">
         <button className={tab === 'chart' && open ? 'on' : ''} onClick={() => setBottom('chart')}>
           Live chart
@@ -432,7 +479,7 @@ export function BottomPanel() {
           Batch results
         </button>
         <div className="spacer" />
-        <button className="icon" onClick={() => setBottom(null)} title={open ? 'Collapse' : 'Expand'}>
+        <button className="icon" onClick={() => setBottom(null)} title={open ? 'Collapse' : 'Expand'} aria-label={open ? 'Collapse charts panel' : 'Expand charts panel'}>
           {open ? '▾' : '▴'}
         </button>
       </div>

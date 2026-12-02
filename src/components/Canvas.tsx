@@ -193,10 +193,12 @@ export function Canvas() {
         s.stepSim();
       }
       else if (e.key === 'Escape') s.resetSim();
+      else if (e.key === '?') useUi.getState().setShortcutsOpen(true);
+      else if (!mod && e.key.toLowerCase() === 'f') rf.fitView({ maxZoom: 1.1, padding: 0.25, duration: 200 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [rf]);
 
   return (
     <div className={`canvas connect-${connectKind} ${running ? 'running' : ''}`} ref={wrapper} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>

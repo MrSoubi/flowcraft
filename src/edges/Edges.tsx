@@ -18,7 +18,7 @@ function FlowDot({ path, color, amount }: { path: string; color: string; amount:
   }, []);
   const dur = Math.max(0.15, Math.min(0.8, 0.85 / sps));
   return (
-    <g className="flow-dot">
+    <g className="flow-dot" style={{ animationDuration: `${dur}s` }}>
       <circle r={amount > 1 ? 5 : 4} fill={color}>
         <animateMotion ref={ref} begin="indefinite" dur={`${dur}s`} path={path} fill="freeze" repeatCount="1" />
       </circle>
