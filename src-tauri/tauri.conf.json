@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Flowcraft",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "app.flowcraft.desktop",
   "build": {
     "frontendDist": "../dist",
