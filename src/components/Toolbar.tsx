@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportImage, openDiagram, saveDiagram } from '../fileio';
 import { useApp } from '../store';
+import { confirmDiscard } from '../ui';
 
 export function Toolbar() {
   const s = useApp();
@@ -45,7 +46,7 @@ export function Toolbar() {
     <header className="toolbar">
       <div className="brand">Flowcraft</div>
       <div className="group">
-        <button onClick={() => (!s.dirty || confirm('Discard unsaved changes?')) && s.newDoc()} title="New">
+        <button onClick={async () => (!s.dirty || (await confirmDiscard())) && s.newDoc()} title="New">
           New
         </button>
         <button onClick={() => openDiagram()} title="Open (Ctrl+O)">
@@ -115,9 +116,8 @@ export function Toolbar() {
         <label className="check" title="A simulated player clicks interactive nodes using their auto-play chance">
           <input type="checkbox" checked={s.autoPlay} onChange={(e) => s.setAutoPlay(e.target.checked)} /> Auto-play
         </label>
-        <span className={`step-counter ${ended ? 'ended' : ''}`}>
+        <span className={`step-counter ${ended ? 'ended' : ''}`} title={ended ? `Run ended: ${ended.label}` : undefined}>
           {turn ? 'Turn' : 'Step'} {step}
-          {ended && <> · {ended.label}</>}
         </span>
       </div>
 

@@ -16,6 +16,7 @@ import {
 import type { BatchResult } from '../engine/batch';
 import { exportCsv } from '../fileio';
 import { useApp } from '../store';
+import { askText } from '../ui';
 
 /** Categorical slots (validated reference palette); defined as CSS vars --series-1..8 with light/dark steps. */
 const SLOTS = 8;
@@ -245,8 +246,8 @@ export function BatchPanel() {
         </div>
         <div className="snapshot-box">
           <button
-            onClick={() => {
-              const name = prompt('Snapshot name?', `Run ${snapshots.length + 1}`);
+            onClick={async () => {
+              const name = await askText('Save batch results as snapshot', { label: 'Snapshot name', value: `Run ${snapshots.length + 1}` });
               if (name) saveSnapshot(name);
             }}
           >

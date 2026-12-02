@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { DEFAULT_COLORS, docToModel, edgeFromData, makeNode, newId, type Doc, type FEdge, type FNode } from './doc';
 import type { BatchResult } from './engine/batch';
 import { Simulator } from './engine/sim';
+import { toast } from './ui';
 import {
   defaultEdgeData,
   defaultNodeData,
@@ -528,7 +529,7 @@ export const useApp = create<State & Actions>()((set, get) => {
           worker = null;
         } else if (m.type === 'error') {
           set({ batchRunning: false });
-          alert('Batch failed: ' + m.message);
+          toast('Batch run failed: ' + m.message, 'error');
         }
       };
       worker.postMessage({ model, runs: get().batchRuns });

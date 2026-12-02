@@ -14,8 +14,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { NodeKind } from '../engine/types';
 import { edgeTypes } from '../edges/Edges';
 import { nodeTypes, SIZES } from '../nodes/Nodes';
-import { colorHex, useApp, type FNode } from '../store';
+import { colorHex, useApp, type FEdge, type FNode } from '../store';
 import { openDiagram, saveDiagram } from '../fileio';
+import { useUi } from '../ui';
+import { RunBar } from './RunBar';
 import { BUILTIN_TEMPLATES, loadUserTemplates } from '../templates';
 
 function Markers() {
@@ -49,6 +51,7 @@ export function Canvas() {
   const onEdgesChange = useApp((s) => s.onEdgesChange);
   const onConnect = useApp((s) => s.onConnect);
   const connectKind = useApp((s) => s.connectKind);
+  const running = useApp((s) => !!s.view);
   const rf = useReactFlow();
   const wrapper = useRef<HTMLDivElement>(null);
   const frameDrag = useRef<Map<string, { start: { x: number; y: number }; children: Map<string, { x: number; y: number }> }>>(new Map());
@@ -99,6 +102,17 @@ export function Canvas() {
   const onNodeClick = useCallback((_e: React.MouseEvent, node: FNode) => {
     const s = useApp.getState();
     if (s.sim && node.type === 'mach') s.clickNode(node.id);
+  }, []);
+
+  const onNodeDoubleClick = useCallback((_e: React.MouseEvent, node: FNode) => {
+    // renaming is an edit: not while a run is in progress, where a double-click is two plays
+    if (!useApp.getState().sim && node.type !== 'note') useUi.getState().setEditing(node.id);
+  }, []);
+
+  // A selected connection is raised above its label, so the second click of a double-click lands on the line.
+  const onEdgeDoubleClick = useCallback((_e: React.MouseEvent, edge: FEdge) => {
+    const editable = edge.data?.kind === 'resource' || edge.data?.role !== 'trigger';
+    if (!useApp.getState().sim && editable) useUi.getState().setEditing(edge.id);
   }, []);
 
   const onDrop = useCallback(
@@ -168,7 +182,7 @@ export function Canvas() {
   }, []);
 
   return (
-    <div className={`canvas connect-${connectKind}`} ref={wrapper} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div className={`canvas connect-${connectKind} ${running ? 'running' : ''}`} ref={wrapper} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -181,6 +195,8 @@ export function Canvas() {
         onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
         onNodeClick={onNodeClick}
+        onNodeDoubleClick={onNodeDoubleClick}
+        onEdgeDoubleClick={onEdgeDoubleClick}
         connectionLineType={ConnectionLineType.Straight}
         connectionLineStyle={{ stroke: connectKind === 'state' ? 'var(--state)' : 'var(--edge)', strokeDasharray: connectKind === 'state' ? '5 4' : undefined, strokeWidth: 1.8 }}
         snapToGrid
@@ -203,6 +219,7 @@ export function Canvas() {
         <Controls showInteractive={false} />
         <MiniMap pannable zoomable maskColor="var(--minimap-mask)" nodeColor="var(--muted)" style={{ width: 150, height: 100 }} />
       </ReactFlow>
+      <RunBar />
     </div>
   );
 }

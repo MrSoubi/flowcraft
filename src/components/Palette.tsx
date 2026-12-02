@@ -1,24 +1,48 @@
 import { useReactFlow } from '@xyflow/react';
 import { useState } from 'react';
-import type { NodeKind } from '../engine/types';
-import { SIZES } from '../nodes/Nodes';
+import { defaultNodeData, type NodeKind } from '../engine/types';
+import { Shape, SIZES } from '../nodes/Nodes';
 import { useApp } from '../store';
+import { askText } from '../ui';
 import { BUILTIN_TEMPLATES, loadUserTemplates, saveUserTemplates, type Template } from '../templates';
 
-const ITEMS: { kind: NodeKind; label: string; icon: string }[] = [
-  { kind: 'pool', label: 'Pool', icon: '○' },
-  { kind: 'source', label: 'Source', icon: '△' },
-  { kind: 'drain', label: 'Drain', icon: '▽' },
-  { kind: 'converter', label: 'Converter', icon: '▷' },
-  { kind: 'trader', label: 'Trader', icon: '⋈' },
-  { kind: 'gate', label: 'Gate', icon: '◇' },
-  { kind: 'register', label: 'Register', icon: '▭' },
-  { kind: 'delay', label: 'Delay', icon: '◔' },
-  { kind: 'queue', label: 'Queue', icon: '≡' },
-  { kind: 'end', label: 'End', icon: '■' },
-  { kind: 'note', label: 'Note', icon: '✎' },
-  { kind: 'group', label: 'Group', icon: '⬚' },
+const ITEMS: { kind: NodeKind; label: string }[] = [
+  { kind: 'pool', label: 'Pool' },
+  { kind: 'source', label: 'Source' },
+  { kind: 'drain', label: 'Drain' },
+  { kind: 'converter', label: 'Converter' },
+  { kind: 'trader', label: 'Trader' },
+  { kind: 'gate', label: 'Gate' },
+  { kind: 'register', label: 'Register' },
+  { kind: 'delay', label: 'Delay' },
+  { kind: 'queue', label: 'Queue' },
+  { kind: 'end', label: 'End' },
+  { kind: 'note', label: 'Note' },
+  { kind: 'group', label: 'Group' },
 ];
+
+/** The node's real canvas shape, scaled down, so the palette reads like the diagram. */
+function KindIcon({ kind }: { kind: NodeKind }) {
+  if (kind === 'note')
+    return (
+      <svg className="pi-icon" viewBox="0 0 56 56" aria-hidden="true">
+        <path d="M10,12 h36 v22 l-10,10 h-26 z" fill="var(--node-bg)" stroke="currentColor" strokeWidth={2.5} strokeLinejoin="round" />
+        <path d="M46,34 h-10 v10 M17,21 h22 M17,29 h14" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  if (kind === 'group')
+    return (
+      <svg className="pi-icon" viewBox="0 0 56 56" aria-hidden="true">
+        <rect x={7} y={12} width={42} height={32} rx={5} fill="none" stroke="currentColor" strokeWidth={2.5} strokeDasharray="6 5" />
+      </svg>
+    );
+  const [w, h] = SIZES[kind];
+  return (
+    <svg className="pi-icon" viewBox={`-2 -2 ${w + 4} ${h + 4}`} aria-hidden="true">
+      <Shape kind={kind} w={w} h={h} stroke="currentColor" data={defaultNodeData(kind)} />
+    </svg>
+  );
+}
 
 export function Palette() {
   const rf = useReactFlow();
@@ -60,11 +84,11 @@ export function Palette() {
     addNode(kind, pos);
   };
 
-  const saveTemplate = () => {
+  const saveTemplate = async () => {
     const s = useApp.getState();
     const nodes = s.nodes.filter((n) => n.selected);
     if (!nodes.length) return;
-    const name = prompt('Template name?', 'My template');
+    const name = await askText('Save selection as template', { label: 'Template name', value: 'My template' });
     if (!name) return;
     const ids = new Set(nodes.map((n) => n.id));
     const edges = s.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
@@ -92,7 +116,7 @@ export function Palette() {
             onClick={() => add(it.kind)}
             title={`Add ${it.label} (click or drag)`}
           >
-            <span className="pi-icon">{it.icon}</span>
+            <KindIcon kind={it.kind} />
             <span>{it.label}</span>
           </button>
         ))}
@@ -103,6 +127,15 @@ export function Palette() {
           <div
             key={t.name}
             className="template"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                e.stopPropagation();
+                insertFragment(t.nodes, t.edges, center());
+              }
+            }}
             draggable
             onDragStart={(e) => e.dataTransfer.setData('application/flowcraft-template', t.name)}
             onClick={() => insertFragment(t.nodes, t.edges, center())}

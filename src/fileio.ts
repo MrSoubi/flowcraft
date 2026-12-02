@@ -2,6 +2,7 @@ import { getNodesBounds } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
 import { parseDoc } from './doc';
 import { useApp } from './store';
+import { confirmDiscard, toast } from './ui';
 
 export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -18,7 +19,7 @@ function browserDownload(name: string, data: BlobPart, type: string) {
 
 export async function openDiagram() {
   const s = useApp.getState();
-  if (s.dirty && !confirm('Discard unsaved changes?')) return;
+  if (s.dirty && !(await confirmDiscard())) return;
   try {
     if (isTauri()) {
       const { open } = await import('@tauri-apps/plugin-dialog');
@@ -37,12 +38,12 @@ export async function openDiagram() {
       try {
         useApp.getState().loadDoc(parseDoc(await f.text()), f.name);
       } catch (e) {
-        alert('Could not open file: ' + (e as Error).message);
+        toast('Could not open file: ' + (e as Error).message, 'error');
       }
     };
     input.click();
   } catch (e) {
-    alert('Could not open file: ' + (e as Error).message);
+    toast('Could not open file: ' + (e as Error).message, 'error');
   }
 }
 
@@ -73,12 +74,13 @@ export async function saveDiagram(saveAs = false) {
       }
       s.setFilePath(path);
       s.markSaved();
+      toast(`Saved ${path.split(/[\\/]/).pop()}`);
       return;
     }
     browserDownload(s.filePath?.split('/').pop() || 'diagram.flow.json', text, 'application/json');
     s.markSaved();
   } catch (e) {
-    alert('Could not save: ' + (e as Error).message);
+    toast('Could not save: ' + (e as Error).message, 'error');
   }
 }
 
@@ -129,7 +131,7 @@ export async function exportImage(kind: 'png' | 'svg') {
       await saveBinary('diagram.svg', 'svg', svg, 'image/svg+xml');
     }
   } catch (e) {
-    alert('Export failed: ' + (e as Error).message);
+    toast('Export failed: ' + (e as Error).message, 'error');
   }
 }
 

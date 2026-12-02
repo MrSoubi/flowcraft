@@ -1,7 +1,9 @@
 import { Handle, NodeResizer, Position, useConnection, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
+import { InlineEdit } from '../components/InlineEdit';
 import { DEFAULT_COLOR, type NodeData, type NodeKind } from '../engine/types';
 import { colorHex, useApp, type FNode } from '../store';
+import { useUi } from '../ui';
 
 export const SIZES: Record<string, [number, number]> = {
   pool: [56, 56],
@@ -22,7 +24,7 @@ function fmt(v: number) {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/\.?0+$/, '');
 }
 
-function Shape({ kind, w, h, stroke, data }: { kind: NodeKind; w: number; h: number; stroke: string; data: NodeData }) {
+export function Shape({ kind, w, h, stroke, data }: { kind: NodeKind; w: number; h: number; stroke: string; data: NodeData }) {
   const sw = 2;
   const interactive = data.activation === 'interactive';
   const p = 3;
@@ -185,6 +187,8 @@ export const MachNode = memo(function MachNode({ id, data, selected }: NodeProps
   const queued = useApp((s) => s.queued.includes(id));
   const err = useApp((s) => s.errors[id]);
   const ended = useApp((s) => s.view?.ended?.nodeId === id);
+  const editing = useUi((s) => s.editing === id);
+  const updateNode = useApp((s) => s.updateNode);
   const [w, h] = SIZES[data.kind] ?? [50, 50];
   const stroke = err ? 'var(--danger)' : data.color && data.color !== DEFAULT_COLOR ? colorHex(colors, data.color) : 'var(--fg)';
   const cls = [
@@ -205,7 +209,11 @@ export const MachNode = memo(function MachNode({ id, data, selected }: NodeProps
       </svg>
       <Value id={id} data={data} />
       <Badges data={data} />
-      <div className="node-label">{data.label}</div>
+      {editing ? (
+        <InlineEdit className="node-label editing" value={data.label} onCommit={(label) => updateNode(id, { label })} />
+      ) : (
+        <div className="node-label">{data.label}</div>
+      )}
       <Handles />
     </div>
   );
@@ -226,15 +234,21 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
   );
 });
 
-export const FrameNode = memo(function FrameNode({ data, selected }: NodeProps<FNode>) {
+export const FrameNode = memo(function FrameNode({ id, data, selected }: NodeProps<FNode>) {
   const colors = useApp((s) => s.colors);
+  const editing = useUi((s) => s.editing === id);
+  const updateNode = useApp((s) => s.updateNode);
   const c = data.color && data.color !== DEFAULT_COLOR ? colorHex(colors, data.color) : 'var(--muted)';
   return (
     <div className={`frame-node ${selected ? 'selected' : ''}`} style={{ borderColor: c }}>
       <NodeResizer isVisible={selected} minWidth={120} minHeight={80} lineClassName="resize-line" handleClassName="resize-handle" />
-      <div className="frame-title" style={{ color: c }}>
-        {data.label}
-      </div>
+      {editing ? (
+        <InlineEdit className="frame-title editing" value={data.label} onCommit={(label) => updateNode(id, { label })} />
+      ) : (
+        <div className="frame-title" style={{ color: c }}>
+          {data.label}
+        </div>
+      )}
     </div>
   );
 });

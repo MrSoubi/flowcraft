@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { startLiveBridge } from './api/live';
 import { BottomPanel } from './components/Charts';
 import { Canvas } from './components/Canvas';
+import { DialogHost } from './components/Dialogs';
 import { Inspector } from './components/Inspector';
 import { Palette } from './components/Palette';
 import { Toolbar } from './components/Toolbar';
@@ -51,6 +52,7 @@ export function App() {
           </div>
           <Inspector />
         </div>
+        <DialogHost />
       </div>
     </ReactFlowProvider>
   );

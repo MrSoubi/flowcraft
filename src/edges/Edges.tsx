@@ -1,7 +1,9 @@
 import { BaseEdge, EdgeLabelRenderer, useInternalNode, type EdgeProps } from '@xyflow/react';
 import { useEffect, useRef } from 'react';
 import type { EdgeData } from '../engine/types';
+import { InlineEdit } from '../components/InlineEdit';
 import { colorHex, useApp, type FEdge } from '../store';
+import { useUi } from '../ui';
 import { boxOf, geom } from './geometry';
 
 function FlowDot({ path, color, amount }: { path: string; color: string; amount: number }) {
@@ -24,18 +26,48 @@ function FlowDot({ path, color, amount }: { path: string; color: string; amount:
   );
 }
 
-function Label({ id, x, y, children, error, kind }: { id: string; x: number; y: number; children: React.ReactNode; error?: string; kind: string }) {
+function Label({
+  id,
+  x,
+  y,
+  children,
+  error,
+  kind,
+  editValue,
+}: {
+  id: string;
+  x: number;
+  y: number;
+  children: React.ReactNode;
+  error?: string;
+  kind: string;
+  /** The label's text when it can be edited in place (double-click). */
+  editValue?: string;
+}) {
   const selectEdge = useApp((s) => s.selectEdge);
+  const updateEdge = useApp((s) => s.updateEdge);
+  const running = useApp((s) => !!s.sim);
+  const editing = useUi((s) => s.editing === id);
+  const setEditing = useUi((s) => s.setEditing);
+  const style = { transform: `translate(-50%,-50%) translate(${x}px,${y}px)` };
+  if (editing && editValue !== undefined)
+    return (
+      <EdgeLabelRenderer>
+        <InlineEdit className={`edge-label editing nodrag nopan ${kind}`} style={style} value={editValue} allowEmpty onCommit={(label) => updateEdge(id, { label })} />
+      </EdgeLabelRenderer>
+    );
   return (
     <EdgeLabelRenderer>
       <div
         className={`edge-label nodrag nopan ${kind} ${error ? 'error' : ''}`}
         data-edgeid={id}
-        title={error}
-        style={{ transform: `translate(-50%,-50%) translate(${x}px,${y}px)` }}
+        title={error ?? (editValue !== undefined && !running ? 'Double-click to edit' : undefined)}
+        style={style}
         onClick={(e) => {
           e.stopPropagation();
           selectEdge(id);
+          // selecting re-creates the label, so a native double-click never lands: count clicks instead
+          if (e.detail === 2 && editValue !== undefined && !running) setEditing(id);
         }}
       >
         {children}
@@ -69,7 +101,7 @@ export function ResourceEdge({ id, source, target, data, selected }: EdgeProps<F
         style={{ stroke, strokeWidth: selected ? 3 : 1.8 }}
       />
       {flow > 0 && <FlowDot key={step} path={g.path} color={stroke} amount={flow} />}
-      <Label id={id} x={g.mx} y={g.my} error={err} kind={`res ${selected ? 'selected' : ''}`}>
+      <Label id={id} x={g.mx} y={g.my} error={err} kind={`res ${selected ? 'selected' : ''}`} editValue={data.label}>
         {data.label || '1'}
         {data.interval > 1 && <span className="interval">/{data.interval}</span>}
         {flow > 0 && <span className="flow-badge">{flow}</span>}
@@ -110,6 +142,7 @@ export function StateEdge({ id, source, target, data, selected }: EdgeProps<FEdg
         y={te ? (g.sy + g.ty) / 2 : g.my}
         error={err}
         kind={`state ${d.role} ${selected ? 'selected' : ''}`}
+        editValue={d.role === 'trigger' ? undefined : d.label}
       >
         {text}
       </Label>
