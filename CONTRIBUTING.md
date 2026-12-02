@@ -8,7 +8,7 @@ reproducible from those.
 
 ## Working on the code
 
-Set up as described in the [README](README.md#getting-started), then:
+Set up as described in the [README](README.md#build-from-source), then:
 
 ```bash
 npm run app:dev
@@ -64,5 +64,6 @@ then commits and tags it `vX.Y.Z`. Publish the commit and the tag:
 git push --follow-tags
 ```
 
-Then build the installers (`npm run app:build`) and attach them to a GitHub release for that tag.
+Then build the installers (`npm run app:build` for Linux, `npm run app:build:windows` for Windows)
+and attach them to a GitHub release for that tag.
 `npm run version:check` (also part of `npm test`) fails if the files are out of sync.
