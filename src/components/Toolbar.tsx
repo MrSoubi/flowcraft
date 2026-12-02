@@ -1,157 +1,223 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { exportImage, openDiagram, saveDiagram } from '../fileio';
 import { useApp } from '../store';
-import { confirmDiscard } from '../ui';
+import { confirmDiscard, useUi } from '../ui';
+import { Icon } from './Icons';
 
-export function Toolbar() {
+const SPEEDS = [1, 2, 4, 8, 12, 20];
+
+/** A toolbar button that opens a panel below it; closes on outside click, Escape, or when `close()` is called. */
+function Popover({
+  label,
+  title,
+  className,
+  align = 'left',
+  children,
+}: {
+  label: ReactNode;
+  title: string;
+  className?: string;
+  align?: 'left' | 'right';
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Escape closes the panel only: it must not also reset the run
+      e.stopPropagation();
+      setOpen(false);
+      root.current?.querySelector<HTMLElement>('button')?.focus();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+  return (
+    <div className="popover" ref={root}>
+      <button className={className} onClick={() => setOpen(!open)} title={title} aria-haspopup="true" aria-expanded={open}>
+        {label}
+      </button>
+      {open && <div className={`popover-panel ${align}`}>{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+function MenuItem({ label, shortcut, onClick }: { label: string; shortcut?: string; onClick: () => void }) {
+  return (
+    <button className="menu-item" role="menuitem" onClick={onClick}>
+      <span>{label}</span>
+      {shortcut && <span className="shortcut">{shortcut}</span>}
+    </button>
+  );
+}
+
+function FileMenu() {
+  const filePath = useApp((s) => s.filePath);
+  const dirty = useApp((s) => s.dirty);
+  const fileName = filePath ? filePath.split(/[\\/]/).pop() : 'Untitled';
+  const newDoc = async () => {
+    const s = useApp.getState();
+    if (!s.dirty || (await confirmDiscard())) s.newDoc();
+  };
+  return (
+    <Popover
+      className="ghost file-button"
+      title={filePath ? `${filePath}${dirty ? ' (unsaved changes)' : ''}` : 'File'}
+      label={
+        <>
+          <Icon name="menu" />
+          <span className="file-name">{fileName}</span>
+          {dirty && <span className="dirty-dot" aria-label="Unsaved changes" />}
+        </>
+      }
+    >
+      {(close) => {
+        const run = (fn: () => unknown) => () => {
+          close();
+          fn();
+        };
+        return (
+          <div className="menu-list" role="menu">
+            <MenuItem label="New" onClick={run(newDoc)} />
+            <MenuItem label="Open…" shortcut="Ctrl+O" onClick={run(() => openDiagram())} />
+            <MenuItem label="Save" shortcut="Ctrl+S" onClick={run(() => saveDiagram())} />
+            <MenuItem label="Save as…" shortcut="Ctrl+Shift+S" onClick={run(() => saveDiagram(true))} />
+            <div className="menu-sep" />
+            <MenuItem label="Export as PNG" onClick={run(() => exportImage('png'))} />
+            <MenuItem label="Export as SVG" onClick={run(() => exportImage('svg'))} />
+          </div>
+        );
+      }}
+    </Popover>
+  );
+}
+
+function Transport() {
   const s = useApp();
   const turn = s.settings.timeMode === 'turn';
   const step = s.view?.step ?? 0;
   const ended = s.view?.ended;
-  const errorCount = Object.keys(s.errors).length;
+  const sps = s.settings.stepsPerSecond;
 
   // play loop
   useEffect(() => {
     if (!s.playing) return;
-    const id = setInterval(() => useApp.getState().stepSim(), 1000 / Math.max(0.5, s.settings.stepsPerSecond));
+    const id = setInterval(() => useApp.getState().stepSim(), 1000 / Math.max(0.5, sps));
     return () => clearInterval(id);
-  }, [s.playing, s.settings.stepsPerSecond]);
+  }, [s.playing, sps]);
 
-  // batch runs: keep what is being typed, so the field can be cleared and retyped
-  const [runsText, setRunsText] = useState<string | null>(null);
-
-  // export menu: close on outside click or Escape
-  const menu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (e: Event) => {
-      const m = menu.current;
-      if (!m?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as Node)) m.open = false;
-    };
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', close, true);
-    return () => {
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', close, true);
-    };
-  }, []);
-  const exportAs = (kind: 'png' | 'svg') => {
-    if (menu.current) menu.current.open = false;
-    exportImage(kind);
-  };
-
-  const fileName = s.filePath ? s.filePath.split(/[\\/]/).pop() : 'Untitled';
-
+  const speeds = SPEEDS.includes(sps) ? SPEEDS : [...SPEEDS, sps].sort((a, b) => a - b);
   return (
-    <header className="toolbar">
-      <div className="brand">Flowcraft</div>
-      <div className="group">
-        <button onClick={async () => (!s.dirty || (await confirmDiscard())) && s.newDoc()} title="New">
-          New
+    <div className="transport" role="group" aria-label="Simulation">
+      <button className="ghost icon-btn" onClick={s.resetSim} disabled={!s.sim} title="Reset the run (Esc)" aria-label="Reset">
+        <Icon name="reset" />
+      </button>
+      {turn ? (
+        <button className="primary play" onClick={s.stepSim} disabled={!!ended} title="End turn (Enter)">
+          End turn{s.settings.actionsPerTurn > 0 ? ` ${s.actionsUsed}/${s.settings.actionsPerTurn}` : ''}
         </button>
-        <button onClick={() => openDiagram()} title="Open (Ctrl+O)">
-          Open
-        </button>
-        <button onClick={() => saveDiagram()} title="Save (Ctrl+S)">
-          Save
-        </button>
-        <button onClick={() => saveDiagram(true)} title="Save as (Ctrl+Shift+S)">
-          Save as
-        </button>
-        <details className="menu" ref={menu}>
-          <summary>Export</summary>
-          <div className="menu-items">
-            <button onClick={() => exportAs('png')}>Diagram as PNG</button>
-            <button onClick={() => exportAs('svg')}>Diagram as SVG</button>
-          </div>
-        </details>
-      </div>
-      <div className="group">
-        <button onClick={s.undo} disabled={!s.past.length} title="Undo (Ctrl+Z)">
-          ↶
-        </button>
-        <button onClick={s.redo} disabled={!s.future.length} title="Redo (Ctrl+Y)">
-          ↷
-        </button>
-      </div>
-      <div className="group seg" title="Connection type for new connections (R / S)">
-        <button className={s.connectKind === 'resource' ? 'on' : ''} onClick={() => s.setConnectKind('resource')}>
-          ⟶ Resource
-        </button>
-        <button className={s.connectKind === 'state' ? 'on' : ''} onClick={() => s.setConnectKind('state')}>
-          ⇢ State
-        </button>
-      </div>
-
-      <div className="group sim">
-        {!turn ? (
-          <>
-            <button className="primary" onClick={() => s.setPlaying(!s.playing)} disabled={!!ended} title="Play / pause (Space)">
-              {s.playing ? '❚❚ Pause' : '▶ Play'}
-            </button>
-            <button onClick={s.stepSim} disabled={!!ended || s.playing} title="Step (Enter)">
-              Step
-            </button>
-          </>
-        ) : (
-          <button className="primary" onClick={s.stepSim} disabled={!!ended} title="End turn (Enter)">
-            End turn{s.settings.actionsPerTurn > 0 ? ` (${s.actionsUsed}/${s.settings.actionsPerTurn})` : ''}
+      ) : (
+        <>
+          <button className="primary play" onClick={() => s.setPlaying(!s.playing)} disabled={!!ended} title="Play / pause (Space)">
+            <Icon name={s.playing ? 'pause' : 'play'} size={14} />
+            {s.playing ? 'Pause' : 'Play'}
           </button>
-        )}
-        <button onClick={s.resetSim} disabled={!s.sim} title="Reset (Esc)">
-          Reset
-        </button>
-        {!turn && (
-          <label className="speed" title="Steps per second">
-            <input
-              type="range"
-              min={1}
-              max={20}
-              value={s.settings.stepsPerSecond}
-              onChange={(e) => s.setSettings({ stepsPerSecond: +e.target.value })}
-            />
-            <span>{s.settings.stepsPerSecond}/s</span>
-          </label>
-        )}
-        <label className="check" title="A simulated player clicks interactive nodes using their auto-play chance">
-          <input type="checkbox" checked={s.autoPlay} onChange={(e) => s.setAutoPlay(e.target.checked)} /> Auto-play
-        </label>
-        <span className={`step-counter ${ended ? 'ended' : ''}`} title={ended ? `Run ended: ${ended.label}` : undefined}>
-          {turn ? 'Turn' : 'Step'} {step}
-        </span>
-      </div>
-
-      <div className="group batch">
-        <input
-          type="number"
-          className="runs"
-          value={runsText ?? s.batchRuns}
-          min={1}
-          onChange={(e) => {
-            setRunsText(e.target.value);
-            const v = parseInt(e.target.value, 10);
-            if (v >= 1) s.setBatchRuns(v);
-          }}
-          onBlur={() => setRunsText(null)}
-          title="Number of runs"
-        />
-        <button onClick={s.startBatch} title="Simulate many runs with the simulated player">
-          {s.batchRunning ? `Stop (${s.batchProgress}/${s.batchRuns})` : 'Batch run'}
-        </button>
-      </div>
-
-      <div className="spacer" />
-      <AgentBadge />
-      {errorCount > 0 && (
-        <span className="errors" title={Object.values(s.errors).join('\n')}>
-          ⚠ {errorCount} label error{errorCount > 1 ? 's' : ''}
-        </span>
+          <button className="ghost icon-btn" onClick={s.stepSim} disabled={!!ended || s.playing} title="Advance one step (Enter)" aria-label="Step">
+            <Icon name="step" />
+          </button>
+        </>
       )}
-      <span className="file" title={s.filePath ?? ''}>
-        {fileName}
-        {s.dirty ? ' •' : ''}
+      <span className={`step-counter ${ended ? 'ended' : ''}`} title={ended ? `Run ended: ${ended.label}` : undefined}>
+        {turn ? 'Turn' : 'Step'} {step}
       </span>
-    </header>
+      {!turn && (
+        <select className="speed" value={sps} onChange={(e) => s.setSettings({ stepsPerSecond: +e.target.value })} title="Speed: steps per second" aria-label="Steps per second">
+          {speeds.map((v) => (
+            <option key={v} value={v}>
+              {v}/s
+            </option>
+          ))}
+        </select>
+      )}
+      <button
+        className={`ghost icon-btn ${s.autoPlay ? 'on' : ''}`}
+        onClick={() => s.setAutoPlay(!s.autoPlay)}
+        title={`Auto-play ${s.autoPlay ? 'on' : 'off'}: a simulated player clicks interactive nodes using their auto-play chance`}
+        aria-label="Auto-play"
+        aria-pressed={s.autoPlay}
+      >
+        <Icon name="auto" />
+      </button>
+    </div>
+  );
+}
+
+function BatchButton() {
+  const running = useApp((s) => s.batchRunning);
+  const progress = useApp((s) => s.batchProgress);
+  const runs = useApp((s) => s.batchRuns);
+  const setRuns = useApp((s) => s.setBatchRuns);
+  const startBatch = useApp((s) => s.startBatch);
+  // keep what is being typed, so the field can be cleared and retyped
+  const [text, setText] = useState<string | null>(null);
+
+  if (running)
+    return (
+      <button onClick={startBatch} title="Stop the batch run">
+        Stop {progress}/{runs}
+      </button>
+    );
+  return (
+    <Popover
+      align="right"
+      title="Simulate many runs with the simulated player"
+      label={
+        <>
+          <Icon name="batch" />
+          Batch run
+          <Icon name="chevron" size={12} />
+        </>
+      }
+    >
+      {(close) => (
+        <form
+          className="batch-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            close();
+            startBatch();
+          }}
+        >
+          <label>
+            <span className="field-label">Runs</span>
+            <input
+              type="number"
+              autoFocus
+              value={text ?? runs}
+              min={1}
+              onChange={(e) => {
+                setText(e.target.value);
+                const v = parseInt(e.target.value, 10);
+                if (v >= 1) setRuns(v);
+              }}
+              onBlur={() => setText(null)}
+            />
+          </label>
+          <button type="submit" className="primary">
+            Run {runs.toLocaleString()} simulation{runs > 1 ? 's' : ''}
+          </button>
+        </form>
+      )}
+    </Popover>
   );
 }
 
@@ -170,5 +236,51 @@ function AgentBadge() {
     <span className={`agent-badge ${active ? 'active' : ''} ${a.error ? 'error' : ''}`} title={a.error ?? `Last agent action ${Math.round(age)}s ago`}>
       <span className="dot" /> Agent: {a.method.replace(/_/g, ' ')}
     </span>
+  );
+}
+
+export function Toolbar() {
+  const undo = useApp((s) => s.undo);
+  const redo = useApp((s) => s.redo);
+  const canUndo = useApp((s) => s.past.length > 0);
+  const canRedo = useApp((s) => s.future.length > 0);
+  const errors = useApp((s) => s.errors);
+  const errorCount = Object.keys(errors).length;
+  const settingsOpen = useUi((s) => s.settingsOpen);
+  const setSettingsOpen = useUi((s) => s.setSettingsOpen);
+
+  return (
+    <header className="toolbar">
+      <div className="zone left">
+        <FileMenu />
+        <button className="ghost icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+          <Icon name="undo" />
+        </button>
+        <button className="ghost icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">
+          <Icon name="redo" />
+        </button>
+      </div>
+
+      <Transport />
+
+      <div className="zone right">
+        <AgentBadge />
+        {errorCount > 0 && (
+          <span className="errors" title={Object.values(errors).join('\n')} aria-label={`${errorCount} label error${errorCount > 1 ? 's' : ''}`}>
+            <Icon name="alert" /> {errorCount}
+          </span>
+        )}
+        <BatchButton />
+        <button
+          className={`ghost icon-btn ${settingsOpen ? 'on' : ''}`}
+          onClick={() => setSettingsOpen(!settingsOpen)}
+          title="Diagram settings: steps, seed, time mode, variables, colors"
+          aria-label="Diagram settings"
+          aria-pressed={settingsOpen}
+        >
+          <Icon name="settings" />
+        </button>
+      </div>
+    </header>
   );
 }

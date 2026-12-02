@@ -17,7 +17,10 @@ interface UiState {
   toasts: Toast[];
   /** Id of the node or connection whose label is being edited on the canvas. */
   editing: string | null;
+  /** Diagram settings shown in the inspector even though something is selected. */
+  settingsOpen: boolean;
   setEditing(id: string | null): void;
+  setSettingsOpen(open: boolean): void;
   dismissToast(id: number): void;
 }
 
@@ -25,8 +28,12 @@ export const useUi = create<UiState>()((set, get) => ({
   dialog: null,
   toasts: [],
   editing: null,
+  settingsOpen: false,
   setEditing(editing) {
     set({ editing });
+  },
+  setSettingsOpen(settingsOpen) {
+    set({ settingsOpen });
   },
   dismissToast(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) });

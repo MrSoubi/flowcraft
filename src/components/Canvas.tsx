@@ -17,6 +17,7 @@ import { nodeTypes, SIZES } from '../nodes/Nodes';
 import { colorHex, useApp, type FEdge, type FNode } from '../store';
 import { openDiagram, saveDiagram } from '../fileio';
 import { useUi } from '../ui';
+import { Icon } from './Icons';
 import { RunBar } from './RunBar';
 import { BUILTIN_TEMPLATES, loadUserTemplates } from '../templates';
 
@@ -42,6 +43,22 @@ function Markers() {
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement;
   return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+}
+
+/** Which kind of connection a drag from a node creates. Lives on the canvas, next to where connections are drawn. */
+function ConnectSwitch() {
+  const kind = useApp((s) => s.connectKind);
+  const setKind = useApp((s) => s.setConnectKind);
+  return (
+    <div className="connect-switch seg" role="group" aria-label="Connection type for new connections">
+      <button className={kind === 'resource' ? 'on' : ''} aria-pressed={kind === 'resource'} onClick={() => setKind('resource')} title="Drag from a node to create a resource connection (R)">
+        <Icon name="resource" /> Resource
+      </button>
+      <button className={kind === 'state' ? 'on state' : ''} aria-pressed={kind === 'state'} onClick={() => setKind('state')} title="Drag from a node to create a state connection (S)">
+        <Icon name="state" /> State
+      </button>
+    </div>
+  );
 }
 
 export function Canvas() {
@@ -219,6 +236,7 @@ export function Canvas() {
         <Controls showInteractive={false} />
         <MiniMap pannable zoomable maskColor="var(--minimap-mask)" nodeColor="var(--muted)" style={{ width: 150, height: 100 }} />
       </ReactFlow>
+      {!running && <ConnectSwitch />}
       <RunBar />
     </div>
   );

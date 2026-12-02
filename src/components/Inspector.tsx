@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { identOf, type EdgeData, type NodeData } from '../engine/types';
 import { useApp, type FEdge, type FNode } from '../store';
+import { useUi } from '../ui';
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -362,9 +363,22 @@ export function Inspector() {
   });
   const multi = useApp((s) => s.nodes.filter((n) => n.selected).length);
   const edge = useApp((s) => (multi ? null : s.edges.find((e) => e.selected) ?? null));
+  const settingsOpen = useUi((s) => s.settingsOpen);
+  const setSettingsOpen = useUi((s) => s.setSettingsOpen);
+  // the settings button overrides the selection until the selection changes
+  const selectionKey = useApp((s) => s.nodes.filter((n) => n.selected).map((n) => n.id).join() + '|' + (s.edges.find((e) => e.selected)?.id ?? ''));
+  useEffect(() => setSettingsOpen(false), [selectionKey, setSettingsOpen]);
+  const hasSelection = multi > 0 || !!edge;
   return (
     <aside className="inspector">
-      {node ? (
+      {settingsOpen && hasSelection ? (
+        <>
+          <button className="back-link" onClick={() => setSettingsOpen(false)}>
+            ← Back to selection
+          </button>
+          <DiagramSettings />
+        </>
+      ) : node ? (
         <NodeInspector key={node.id} node={node} />
       ) : edge ? (
         <EdgeInspector key={edge.id} edge={edge} />
