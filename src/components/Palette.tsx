@@ -34,9 +34,30 @@ export function Palette() {
 
   const add = (kind: NodeKind) => {
     const c = center();
-    const [w, h] = SIZES[kind] ?? [0, 0];
-    const jitter = () => Math.round((Math.random() - 0.5) * 8) * 10;
-    addNode(kind, { x: Math.round((c.x - w / 2) / 10) * 10 + jitter(), y: Math.round((c.y - h / 2) / 10) * 10 + jitter() });
+    const [w, h] = SIZES[kind] ?? (kind === 'group' ? [320, 220] : [160, 60]);
+    const base = { x: Math.round((c.x - w / 2) / 10) * 10, y: Math.round((c.y - h / 2) / 10) * 10 };
+    const others = useApp.getState().nodes.filter((n) => n.type !== 'frame');
+    // room for the node plus its label and a connection
+    const free = (x: number, y: number) =>
+      !others.some((n) => {
+        const nw = n.measured?.width ?? 60;
+        const nh = n.measured?.height ?? 60;
+        return x < n.position.x + nw + 30 && x + w + 30 > n.position.x && y < n.position.y + nh + 40 && y + h + 40 > n.position.y;
+      });
+    // nearest free spot around the centre of the view
+    let pos = base;
+    search: for (let ring = 0; ring < 12; ring++)
+      for (let dy = -ring; dy <= ring; dy++)
+        for (let dx = -ring; dx <= ring; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const x = base.x + dx * 90;
+          const y = base.y + dy * 90;
+          if (kind === 'group' || free(x, y)) {
+            pos = { x, y };
+            break search;
+          }
+        }
+    addNode(kind, pos);
   };
 
   const saveTemplate = () => {

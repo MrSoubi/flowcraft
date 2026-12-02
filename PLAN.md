@@ -97,8 +97,9 @@ Each step `t` (starting at 1):
    - `any` moves what is possible; `all` moves nothing unless every amount fits
    - removals are immediate; arrivals into pools apply at the end of the wave
      (capacity is checked against pending arrivals)
-   - a node **succeeds** when every requested amount moved (nodes without
-     inputs always succeed); success fires its trigger connections
+   - a node **succeeds** when every requested amount moved and at least one unit
+     moved (nodes with nothing to pull or push always succeed); success fires its
+     trigger connections
    - triggered nodes form the next wave (same step), each node at most once per step,
      at most 32 waves
 5. Delay timers tick, history is recorded.

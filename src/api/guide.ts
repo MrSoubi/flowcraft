@@ -48,7 +48,7 @@ automatic+pull to have it pull from its inputs, or automatic+push to push its co
 ## Step rules
 Each step: registers update -> delays release -> automatic / on-start (step 1) / clicked interactive nodes fire
 in random (seeded) order -> each node pulls its input amounts (or pushes its outputs) -> "all" moves nothing unless
-everything fits -> nodes that fully succeeded fire their triggers (same step) -> end conditions are checked ->
+everything fits -> nodes that fully succeeded (and moved at least one unit) fire their triggers (same step) -> end conditions are checked ->
 the run ends on an end node or at maxSteps.
 
 ## Simulating

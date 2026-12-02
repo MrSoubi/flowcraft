@@ -156,7 +156,11 @@ export function Canvas() {
       else if (e.key === ' ') {
         e.preventDefault();
         s.setPlaying(!s.playing);
-      } else if (e.key === '.' || e.key === 'Enter') s.stepSim();
+      } else if (e.key === '.' || e.key === 'Enter') {
+        // a focused button or menu already handles Enter itself
+        if (e.key === 'Enter' && (e.target as HTMLElement).closest('button, summary, a')) return;
+        s.stepSim();
+      }
       else if (e.key === 'Escape') s.resetSim();
     };
     window.addEventListener('keydown', onKey);

@@ -80,6 +80,7 @@ function NodeInspector({ node }: { node: FNode }) {
   const k = d.kind;
   const flowing = ['pool', 'source', 'drain', 'converter', 'trader', 'gate', 'delay', 'queue', 'end'].includes(k);
   const ident = identOf(d.label);
+  const duplicate = useApp((s) => !!ident && node.type === 'mach' && s.nodes.some((n) => n.id !== node.id && n.type === 'mach' && identOf(n.data.label) === ident));
   return (
     <>
       <h3>{k === 'group' ? 'Group' : k[0].toUpperCase() + k.slice(1)}</h3>
@@ -89,7 +90,14 @@ function NodeInspector({ node }: { node: FNode }) {
           <textarea rows={5} value={d.text ?? ''} onChange={(e) => set({ text: e.target.value })} />
         </Field>
       ) : (
-        <Field label="Label" hint={ident && k !== 'group' ? <>Referenced in formulas as <code>{ident}</code></> : undefined}>
+        <Field label="Label" hint={
+            duplicate ? (
+              <span className="danger">Another node is also named <code>{ident}</code>: formulas use the first one.</span>
+            ) : ident && k !== 'group' ? (
+              <>Referenced in formulas as <code>{ident}</code></>
+            ) : undefined
+          }
+        >
           <input value={d.label} onChange={(e) => set({ label: e.target.value })} />
         </Field>
       )}

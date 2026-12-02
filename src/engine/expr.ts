@@ -9,7 +9,7 @@ import type { Rng } from './rng';
 type Ast =
   | { t: 'num'; v: number }
   | { t: 'id'; name: string }
-  | { t: 'dice'; n: number; sides: number }
+  | { t: 'dice'; n: number; sides: number; name?: string }
   | { t: 'un'; op: '-' | '+'; a: Ast }
   | { t: 'bin'; op: string; a: Ast; b: Ast }
   | { t: 'call'; fn: string; args: Ast[] };
@@ -85,7 +85,8 @@ function parse(src: string): Ast {
     }
     if (t.k === 'dice') {
       p++;
-      return { t: 'dice', n: t.n!, sides: t.sides! };
+      // a bare `D6` may also be the name of a node or variable; that wins at evaluation time
+      return { t: 'dice', n: t.n!, sides: t.sides!, name: /^\d/.test(t.v) ? undefined : t.v };
     }
     if (t.k === 'id') {
       p++;
@@ -100,6 +101,10 @@ function parse(src: string): Ast {
           }
         }
         expect(')');
+        const arity = ARITY[t.v];
+        if (!arity) throw new ExprError(`Unknown function '${t.v}'`);
+        if (args.length < arity[0] || args.length > arity[1])
+          throw new ExprError(`${t.v}() takes ${arity[0] === arity[1] ? arity[0] : `at least ${arity[0]}`} argument${arity[0] === 1 && arity[1] === 1 ? '' : 's'}`);
         return { t: 'call', fn: t.v, args };
       }
       return { t: 'id', name: t.v };
@@ -175,6 +180,20 @@ const FNS: Record<string, (rng: Rng, ...a: number[]) => number> = {
   random: (r) => r.next(),
 };
 
+/** [min, max] argument counts */
+const ARITY: Record<string, [number, number]> = {
+  min: [1, Infinity],
+  max: [1, Infinity],
+  floor: [1, 1],
+  ceil: [1, 1],
+  round: [1, 1],
+  abs: [1, 1],
+  sqrt: [1, 1],
+  pow: [2, 2],
+  rand: [2, 2],
+  random: [0, 0],
+};
+
 function evalAst(a: Ast, env: Env, rng: Rng): number {
   switch (a.t) {
     case 'num':
@@ -185,6 +204,8 @@ function evalAst(a: Ast, env: Env, rng: Rng): number {
       return v;
     }
     case 'dice': {
+      const named = a.name ? env(a.name) : undefined;
+      if (named !== undefined) return named;
       let s = 0;
       for (let i = 0; i < a.n; i++) s += rng.int(1, a.sides);
       return s;
@@ -304,7 +325,10 @@ export function parseRate(label: string): RateLabel {
   return { kind: 'expr', c: compile(s) };
 }
 
-export type Condition = (v: number, env: Env, rng: Rng) => boolean;
+export type Condition = ((v: number, env: Env, rng: Rng) => boolean) & {
+  /** Identifiers referenced by the right-hand side (for validation). */
+  names?: string[];
+};
 
 /** Activator condition: `>=5`, `<3`, `==0`, `!=2`, `=4`, `3..7`, or bare `5` (== 5). */
 export function parseCondition(label: string): Condition {
@@ -319,7 +343,7 @@ export function parseCondition(label: string): Condition {
   const m = /^(>=|<=|==|!=|>|<|=)\s*(.+)$/.exec(s);
   const op = m ? m[1] : '==';
   const rhs = compile(m ? m[2] : s);
-  return (v, env, rng) => {
+  const cond: Condition = (v, env, rng) => {
     const r = rhs.eval(env, rng);
     switch (op) {
       case '>=':
@@ -336,6 +360,8 @@ export function parseCondition(label: string): Condition {
         return v === r;
     }
   };
+  cond.names = rhs.names;
+  return cond;
 }
 
 export function checkCondition(label: string): string | null {

@@ -375,3 +375,82 @@ describe('batch', () => {
     expect(Math.min(...r.endSteps)).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('regressions', () => {
+  it('converter does not convert for free when an input asks for nothing', () => {
+    const interval = build()
+      .node('p', 'pool', { initial: 100 })
+      .node('conv', 'converter')
+      .node('out', 'pool')
+      .res('p', 'conv', '5', { interval: 4 })
+      .res('conv', 'out', '1');
+    const a = new Simulator(interval.m);
+    run(a, 8);
+    expect(a.value('out')).toBe(2);
+    expect(a.value('p')).toBe(90);
+
+    const chance = build()
+      .node('p', 'pool', { initial: 100 })
+      .node('conv', 'converter')
+      .node('out', 'pool')
+      .res('p', 'conv', '10%')
+      .res('conv', 'out', '1');
+    const c = new Simulator(chance.m);
+    run(c, 50);
+    expect(c.value('out')).toBe(100 - c.value('p'));
+  });
+
+  it('"all" counts colour-filtered and any-colour amounts against the same pool', () => {
+    const b = build()
+      .node('p', 'pool', { initial: 5, color: 'red' })
+      .node('d', 'drain', { distribution: 'all' })
+      .res('p', 'd', '4', { color: 'red' })
+      .res('p', 'd', '4');
+    const sim = new Simulator(b.m);
+    run(sim, 1);
+    expect(sim.value('p')).toBe(5);
+  });
+
+  it('a firing that moves nothing does not fire triggers', () => {
+    const b = build()
+      .node('src', 'source')
+      .node('p', 'pool')
+      .node('bonus', 'source', { activation: 'passive' })
+      .node('q', 'pool')
+      .res('src', 'p', '10%')
+      .res('bonus', 'q', '1')
+      .state('src', 'bonus', 'trigger', '');
+    const sim = new Simulator(b.m);
+    run(sim, 50);
+    expect(sim.value('q')).toBe(sim.value('p'));
+  });
+
+  it('flags unknown functions, bad arity and unknown names in conditions before running', () => {
+    const b = build()
+      .node('src', 'source')
+      .node('p', 'pool')
+      .node('win', 'end')
+      .res('src', 'p', 'foo(2)')
+      .res('src', 'p', 'pow(2)')
+      .state('p', 'win', 'activator', '>= nope');
+    expect(Object.keys(new Simulator(b.m).errors)).toHaveLength(3);
+  });
+
+  it('a node named like a dice roll wins over the dice', () => {
+    const b = build().node('D6', 'pool', { initial: 3 }).node('r', 'register', { formula: 'D6 * 2' });
+    expect(new Simulator(b.m).value('r')).toBe(6);
+  });
+
+  it('flags formulas that reference a label shared by several nodes', () => {
+    const b = build()
+      .node('a', 'pool', { label: 'Gold', initial: 1 })
+      .node('b', 'pool', { label: 'Gold', initial: 7 })
+      .node('r', 'register', { formula: 'Gold' });
+    expect(new Simulator(b.m).errors.r).toMatch(/Several nodes/);
+  });
+
+  it('starting amount is limited by capacity', () => {
+    const b = build().node('p', 'pool', { initial: 50, capacity: 10 });
+    expect(new Simulator(b.m).value('p')).toBe(10);
+  });
+});

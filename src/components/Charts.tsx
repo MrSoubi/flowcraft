@@ -402,8 +402,13 @@ function CompareChart({
 
 function histogram(values: number[]) {
   if (!values.length) return [];
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
+  // no spread: batches can have more values than a call can take arguments
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
   const bins = Math.min(30, hi - lo + 1);
   const size = Math.max(1, Math.ceil((hi - lo + 1) / bins));
   const out: { label: string; n: number }[] = [];

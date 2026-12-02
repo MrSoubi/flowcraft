@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { exportImage, openDiagram, saveDiagram } from '../fileio';
 import { useApp } from '../store';
 
@@ -15,6 +15,29 @@ export function Toolbar() {
     const id = setInterval(() => useApp.getState().stepSim(), 1000 / Math.max(0.5, s.settings.stepsPerSecond));
     return () => clearInterval(id);
   }, [s.playing, s.settings.stepsPerSecond]);
+
+  // batch runs: keep what is being typed, so the field can be cleared and retyped
+  const [runsText, setRunsText] = useState<string | null>(null);
+
+  // export menu: close on outside click or Escape
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const m = menu.current;
+      if (!m?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as Node)) m.open = false;
+    };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', close, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', close, true);
+    };
+  }, []);
+  const exportAs = (kind: 'png' | 'svg') => {
+    if (menu.current) menu.current.open = false;
+    exportImage(kind);
+  };
 
   const fileName = s.filePath ? s.filePath.split(/[\\/]/).pop() : 'Untitled';
 
@@ -34,11 +57,11 @@ export function Toolbar() {
         <button onClick={() => saveDiagram(true)} title="Save as (Ctrl+Shift+S)">
           Save as
         </button>
-        <details className="menu">
+        <details className="menu" ref={menu}>
           <summary>Export</summary>
           <div className="menu-items">
-            <button onClick={() => exportImage('png')}>Diagram as PNG</button>
-            <button onClick={() => exportImage('svg')}>Diagram as SVG</button>
+            <button onClick={() => exportAs('png')}>Diagram as PNG</button>
+            <button onClick={() => exportAs('svg')}>Diagram as SVG</button>
           </div>
         </details>
       </div>
@@ -102,9 +125,14 @@ export function Toolbar() {
         <input
           type="number"
           className="runs"
-          value={s.batchRuns}
+          value={runsText ?? s.batchRuns}
           min={1}
-          onChange={(e) => s.setBatchRuns(+e.target.value || 1)}
+          onChange={(e) => {
+            setRunsText(e.target.value);
+            const v = parseInt(e.target.value, 10);
+            if (v >= 1) s.setBatchRuns(v);
+          }}
+          onBlur={() => setRunsText(null)}
           title="Number of runs"
         />
         <button onClick={s.startBatch} title="Simulate many runs with the simulated player">

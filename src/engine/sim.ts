@@ -63,6 +63,8 @@ export class Simulator {
   private modsToEdge = new Map<string, ModelEdge[]>();
   private modsToNode = new Map<string, ModelEdge[]>();
   private idents = new Map<string, string>();
+  /** Identifiers shared by several nodes (ambiguous in formulas). */
+  private dupIdents = new Set<string>();
   private globals = new Map<string, number>();
   private rates = new Map<string, RateLabel | null>();
   private conds = new Map<string, Condition | null>();
@@ -90,10 +92,14 @@ export class Simulator {
       if (n.data.kind === 'note' || n.data.kind === 'group') continue;
       this.nodes.set(n.id, n);
       const ident = identOf(n.data.label);
-      if (ident && !this.idents.has(ident)) this.idents.set(ident, n.id);
+      if (ident) {
+        if (this.idents.has(ident)) this.dupIdents.add(ident);
+        else this.idents.set(ident, n.id);
+      }
       if (n.data.kind === 'pool') {
         this.pools[n.id] = {};
-        if (n.data.initial > 0) this.pools[n.id][n.data.color || DEFAULT_COLOR] = Math.floor(n.data.initial);
+        const start = Math.floor(n.data.capacity >= 0 ? Math.min(n.data.initial, n.data.capacity) : n.data.initial);
+        if (start > 0) this.pools[n.id][n.data.color || DEFAULT_COLOR] = start;
       }
       if (n.data.kind === 'register') {
         this.playerValues[n.id] = clamp(n.data.initial ?? 0, n.data.min, n.data.max);
@@ -154,15 +160,21 @@ export class Simulator {
     // validate identifiers in expressions
     const known = (name: string) =>
       name === 't' || name === 'step' || this.globals.has(name) || this.idents.has(name);
-    const checkNames = (id: string, c: Compiled | null | undefined) => {
-      if (!c || this.errors[id]) return;
+    const checkNames = (id: string, c: { names?: string[] } | null | undefined) => {
+      if (!c?.names || this.errors[id]) return;
       const bad = c.names.find((x) => !known(x));
-      if (bad) this.errors[id] = `Unknown name '${bad}'`;
+      if (bad) {
+        this.errors[id] = `Unknown name '${bad}'`;
+        return;
+      }
+      const dup = c.names.find((x) => this.dupIdents.has(x) && !this.globals.has(x));
+      if (dup) this.errors[id] = `Several nodes are named '${dup}': this uses the first one`;
     };
     for (const [id, r] of this.rates) if (r?.kind === 'expr') checkNames(id, r.c);
     for (const [id, c] of this.formulas) checkNames(id, c);
     for (const [id, c] of this.modFactors) checkNames(id, c);
     for (const [id, c] of this.delayExprs) checkNames(id, c);
+    for (const [id, c] of this.conds) checkNames(id, c);
 
     this.updateRegisters();
     this.record();
@@ -454,18 +466,21 @@ export class Simulator {
 
   /** Can every (edge, amount) be fully satisfied? (`all` distribution check) */
   private canSatisfy(pairs: { e: ModelEdge; amt: number }[]): boolean {
-    const need = new Map<string, number>();
+    const need = new Map<string, { total: number; byColor: Record<string, number> }>();
     const into = new Map<string, number>();
     for (const { e, amt } of pairs) {
       if (amt <= 0) continue;
       if (!Number.isFinite(amt)) continue;
-      const k = e.source + '|' + e.data.color;
-      need.set(k, (need.get(k) ?? 0) + amt);
+      let n = need.get(e.source);
+      if (!n) need.set(e.source, (n = { total: 0, byColor: {} }));
+      n.total += amt;
+      if (e.data.color) n.byColor[e.data.color] = (n.byColor[e.data.color] ?? 0) + amt;
       if (this.kind(e.target) === 'pool') into.set(e.target, (into.get(e.target) ?? 0) + amt);
     }
-    for (const [k, amt] of need) {
-      const [id, color] = k.split('|');
-      if (this.available(id, color) < amt) return false;
+    // colour-filtered and any-colour amounts draw on the same contents
+    for (const [id, n] of need) {
+      if (this.available(id, '') < n.total) return false;
+      for (const [color, amt] of Object.entries(n.byColor)) if (this.available(id, color) < amt) return false;
     }
     for (const [id, amt] of into) if (this.capacityLeft(id) < amt) return false;
     return true;
@@ -476,23 +491,32 @@ export class Simulator {
     const pairs = edges.map((e) => ({ e, amt: this.rate(e) }));
     if (all && !this.canSatisfy(pairs)) return false;
     let ok = true;
+    let total = 0;
     for (const { e, amt } of pairs) {
       if (amt === 0) continue;
       const moved = this.moveAlong(e, amt);
+      total += moved;
       if (Number.isFinite(amt) ? moved < amt : false) ok = false;
     }
-    return ok;
+    // nothing moved (failed chance roll, off-interval step, empty source): not a success
+    return ok && total > 0;
   }
 
   private tryConvert(n: ModelNode, depth = 0): boolean {
     const ins = this.resIn.get(n.id) ?? [];
     const need = this.converterNeed[n.id];
     const buf = this.converterBuf[n.id];
+    let ready = true;
     for (const e of ins) {
       if (need[e.id] === undefined) need[e.id] = this.rate(e);
       const nd = need[e.id];
-      if (!Number.isFinite(nd) || (buf[e.id] ?? 0) < nd) return false;
+      if (nd <= 0) {
+        // nothing asked this step (failed chance roll, off-interval step): no free conversion; roll again next time
+        delete need[e.id];
+        ready = false;
+      } else if (!Number.isFinite(nd) || (buf[e.id] ?? 0) < nd) ready = false;
     }
+    if (!ready) return false;
     for (const e of ins) {
       buf[e.id] = (buf[e.id] ?? 0) - need[e.id];
       delete need[e.id];
