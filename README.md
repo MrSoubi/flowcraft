@@ -1,23 +1,68 @@
 # Flowcraft
 
-Desktop game-economy diagram & simulator (Tauri 2 + React). See [PLAN.md](PLAN.md) for the
-feature list and the simulation step rules.
+[![CI](https://github.com/MrSoubi/flowcraft/actions/workflows/ci.yml/badge.svg)](https://github.com/MrSoubi/flowcraft/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Setup (Ubuntu / Debian)
+A desktop tool for game designers: draw a game economy as a graph of resource nodes and
+connections, simulate it step by step or in batches, and read the charts to balance it.
+
+![Flowcraft editor showing a wood → planks → houses production chain](docs/screenshot.png)
+
+- **Editor** — pools, sources, drains, converters, traders, gates, registers, delays, queues and
+  end conditions, linked by resource and state connections. Undo/redo, copy/paste, groups, notes,
+  templates.
+- **Simulation** — play, pause, step, or turn-based; seeded RNG so runs are reproducible.
+- **Analysis** — live charts, batch runs (mean, min/max, p10–p90 bands, end-condition frequencies)
+  and snapshots to compare two versions of a balance.
+- **Files** — diagrams are plain `.flow.json`; export the diagram as PNG/SVG and chart data as CSV.
+- **Agents** — an MCP server lets AI agents such as Claude build, edit and simulate diagrams,
+  live in the open app or headless on files.
+
+The full feature list, the label/formula syntax and the exact simulation step rules are in
+[docs/REFERENCE.md](docs/REFERENCE.md).
+
+Built with Tauri 2, React, TypeScript, [React Flow](https://reactflow.dev), Zustand and Recharts.
+
+## Getting started
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org) 20 or newer
+- [Rust](https://rustup.rs) 1.92 or newer (stable)
+- The Tauri system libraries for your OS — see the
+  [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Ubuntu / Debian:
+
+  ```bash
+  sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+  ```
+
+Flowcraft is developed and tested on Linux. Tauri also targets macOS and Windows, but those are
+untested here: the release bundle is configured for `.deb` and AppImage only, and the agent live
+mode looks for its connection file under `~/.config`.
+
+### Install and run
 
 ```bash
-sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+git clone https://github.com/MrSoubi/flowcraft.git
+cd flowcraft
 npm install
+npm run app:dev
 ```
 
-## Run
+The first launch compiles the Rust shell and takes a few minutes; later launches are fast.
+
+No Rust toolchain? `npm run dev` serves the editor in a browser at http://localhost:1420. Everything
+works except native open/save dialogs and the agent live mode.
+
+### Commands
 
 | Command | What it does |
 |---|---|
 | `npm run app:dev` | Desktop app with hot reload |
-| `npm run app:build` | Release build → `src-tauri/target/release/bundle/` (.deb, AppImage) |
+| `npm run app:build` | Release build → `src-tauri/target/release/bundle/` (`.deb`, AppImage) |
 | `npm run dev` | Web-only dev server on http://localhost:1420 (no native dialogs) |
 | `npm test` | Engine and agent-API unit tests |
+| `npm run build` | Type-check and build the web front end |
 | `npm run build:mcp` | Build the agent MCP server → `mcp/dist/flowcraft-mcp.mjs` |
 
 ## Using it
@@ -30,6 +75,7 @@ npm install
 - During a run, click interactive nodes (double outline) to activate them.
 - **Batch run** simulates many runs with a simulated player (each interactive node's
   auto-play chance). Save results as snapshots to compare balance changes.
+- New here? Click one of the built-in templates in the left panel and press Play.
 
 ## Agents (MCP)
 
@@ -40,7 +86,7 @@ npm run build:mcp
 ```
 
 - **Claude Code in this folder** picks it up from [.mcp.json](.mcp.json) (approve it when asked).
-- **Anywhere else:** `claude mcp add flowcraft -- node /path/to/machination/mcp/dist/flowcraft-mcp.mjs`,
+- **Anywhere else:** `claude mcp add flowcraft -- node /path/to/flowcraft/mcp/dist/flowcraft-mcp.mjs`,
   or the same command/args in any MCP client config.
 
 Two modes, chosen automatically on every call:
@@ -61,3 +107,22 @@ Tools: `status`, `guide`, `get_diagram`, `list_templates`, `get_selection`, `scr
 How live mode connects: the app listens on a random `127.0.0.1` port and writes the port and a random
 token to `~/.config/flowcraft/api.json` (readable only by you). Every request needs that token, and
 requests from web pages (with an `Origin` header) are refused.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/engine/` | Simulation engine: plain TypeScript, no UI dependency, unit-tested |
+| `src/components/`, `src/nodes/`, `src/edges/` | React editor UI |
+| `src/api/` | Agent commands, shared by the live app and the headless MCP server |
+| `mcp/` | MCP server (stdio) |
+| `src-tauri/` | Rust desktop shell and the local agent endpoint |
+| `docs/` | Feature reference and simulation step rules |
+
+## Contributing
+
+Bug reports and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

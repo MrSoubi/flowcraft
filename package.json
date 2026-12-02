@@ -1,6 +1,15 @@
 {
   "name": "flowcraft",
   "version": "0.1.0",
+  "description": "Game economy diagram editor and simulator",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrSoubi/flowcraft.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
