@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { identOf, type EdgeData, type NodeData } from '../engine/types';
-import { useApp, type FEdge, type FNode } from '../store';
+import { useApp, type AlignMode, type FEdge, type FNode } from '../store';
+import { Icon, type IconName } from './Icons';
 import { useUi } from '../ui';
 
 function Field({ label, hint, children, group }: { label: string; hint?: React.ReactNode; children: React.ReactNode; group?: boolean }) {
@@ -382,7 +383,21 @@ function DiagramSettings() {
   );
 }
 
+export const ALIGN: [AlignMode, IconName, string][] = [
+  ['left', 'alignLeft', 'Align left edges'],
+  ['center', 'alignCenter', 'Align centres horizontally'],
+  ['right', 'alignRight', 'Align right edges'],
+  ['top', 'alignTop', 'Align top edges'],
+  ['middle', 'alignMiddle', 'Align centres vertically'],
+  ['bottom', 'alignBottom', 'Align bottom edges'],
+];
+export const SPREAD: [AlignMode, IconName, string][] = [
+  ['spread-h', 'spreadH', 'Space evenly, left to right'],
+  ['spread-v', 'spreadV', 'Space evenly, top to bottom'],
+];
+
 export function Inspector() {
+  const alignSelection = useApp((s) => s.alignSelection);
   const node = useApp((s) => {
     const sel = s.nodes.filter((n) => n.selected);
     return sel.length === 1 ? sel[0] : null;
@@ -411,7 +426,25 @@ export function Inspector() {
       ) : multi > 1 ? (
         <>
           <h3>{multi} nodes selected</h3>
-          <p className="muted small">Ctrl+C / Ctrl+V to copy, Delete to remove, or save them as a template from the palette.</p>
+          <h4>Align</h4>
+          <div className="align-grid">
+            {ALIGN.map(([mode, icon, label]) => (
+              <button key={mode} className="icon-btn" title={label} aria-label={label} onClick={() => alignSelection(mode)}>
+                <Icon name={icon} />
+              </button>
+            ))}
+          </div>
+          <h4>Space evenly</h4>
+          <div className="align-grid">
+            {SPREAD.map(([mode, icon, label]) => (
+              <button key={mode} className="icon-btn" title={multi < 3 ? 'Select at least three nodes' : label} aria-label={label} disabled={multi < 3} onClick={() => alignSelection(mode)}>
+                <Icon name={icon} />
+              </button>
+            ))}
+          </div>
+          <p className="muted small" style={{ marginTop: 14 }}>
+            Ctrl+C / Ctrl+V to copy, Delete to remove, or save them as a template from the palette.
+          </p>
         </>
       ) : (
         <DiagramSettings />

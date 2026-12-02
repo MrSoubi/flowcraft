@@ -79,6 +79,8 @@ interface State extends Snapshot {
   batchLabels: Record<string, string>;
   /** The diagram changed since the batch result was computed. */
   batchStale: boolean;
+  /** Fingerprint of the model the batch result was computed from. */
+  batchKey: string | null;
   snapshots: BatchSnapshot[];
   bottomTab: 'chart' | 'batch';
   bottomOpen: boolean;
@@ -107,6 +109,8 @@ interface Actions {
   insertFragment(nodes: FNode[], edges: FEdge[], at: XYPosition): void;
   selectEdge(id: string): void;
   deleteSelection(): void;
+  /** Line up or evenly space the selected nodes, as one undoable step. */
+  alignSelection(mode: AlignMode): void;
 
   newDoc(): void;
   loadDoc(doc: Doc, path?: string | null): void;
@@ -159,6 +163,13 @@ export function computeView(sim: Simulator): SimView {
   return { step: sim.step, values, bags, flows: { ...sim.flows }, fired: [...sim.fired], ended: sim.ended };
 }
 
+/** What a batch result depends on: everything in the model except the playback speed. */
+function modelKey(m: Model): string {
+  return JSON.stringify({ ...m, settings: { ...m.settings, stepsPerSecond: 0 } });
+}
+
+export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'spread-h' | 'spread-v';
+
 let validateTimer: ReturnType<typeof setTimeout> | null = null;
 let worker: Worker | null = null;
 
@@ -167,11 +178,13 @@ export const useApp = create<State & Actions>()((set, get) => {
   const edited = () => {
     const s = get();
     if (s.sim) set({ sim: null, view: null, playing: false, queued: [], actionsUsed: 0 });
-    set({ dirty: true, batchStale: !!s.batchResult });
+    set({ dirty: true });
     if (validateTimer) clearTimeout(validateTimer);
     validateTimer = setTimeout(() => {
       try {
-        set({ errors: new Simulator(get().toModel()).errors });
+        const model = get().toModel();
+        // compared by content, so undoing an edit clears the notice again
+        set({ errors: new Simulator(model).errors, batchStale: !!get().batchResult && get().batchKey !== modelKey(model) });
       } catch (e) {
         console.error(e);
       }
@@ -201,6 +214,7 @@ export const useApp = create<State & Actions>()((set, get) => {
     batchResult: null,
     batchLabels: {},
     batchStale: false,
+    batchKey: null,
     snapshots: [],
     bottomTab: 'chart',
     bottomOpen: true,
@@ -413,6 +427,50 @@ export const useApp = create<State & Actions>()((set, get) => {
       edited();
     },
 
+    alignSelection(mode) {
+      const sel = get().nodes.filter((n) => n.selected);
+      if (sel.length < 2) return;
+      const box = (n: FNode) => {
+        const w = n.measured?.width ?? 56;
+        const h = n.measured?.height ?? 56;
+        return { id: n.id, x: n.position.x, y: n.position.y, w, h, cx: n.position.x + w / 2, cy: n.position.y + h / 2 };
+      };
+      const boxes = sel.map(box);
+      const pos = new Map<string, XYPosition>();
+      const minX = Math.min(...boxes.map((b) => b.x));
+      const maxX = Math.max(...boxes.map((b) => b.x + b.w));
+      const minY = Math.min(...boxes.map((b) => b.y));
+      const maxY = Math.max(...boxes.map((b) => b.y + b.h));
+      for (const b of boxes) {
+        if (mode === 'left') pos.set(b.id, { x: minX, y: b.y });
+        else if (mode === 'right') pos.set(b.id, { x: maxX - b.w, y: b.y });
+        else if (mode === 'center') pos.set(b.id, { x: (minX + maxX) / 2 - b.w / 2, y: b.y });
+        else if (mode === 'top') pos.set(b.id, { x: b.x, y: minY });
+        else if (mode === 'bottom') pos.set(b.id, { x: b.x, y: maxY - b.h });
+        else if (mode === 'middle') pos.set(b.id, { x: b.x, y: (minY + maxY) / 2 - b.h / 2 });
+      }
+      if (mode === 'spread-h' || mode === 'spread-v') {
+        if (boxes.length < 3) return;
+        // equal distance between centres, keeping the two outermost nodes where they are
+        const horizontal = mode === 'spread-h';
+        const sorted = [...boxes].sort((a, b) => (horizontal ? a.cx - b.cx : a.cy - b.cy));
+        const first = horizontal ? sorted[0].cx : sorted[0].cy;
+        const last = horizontal ? sorted[sorted.length - 1].cx : sorted[sorted.length - 1].cy;
+        sorted.forEach((b, i) => {
+          const c = first + ((last - first) * i) / (sorted.length - 1);
+          pos.set(b.id, horizontal ? { x: c - b.w / 2, y: b.y } : { x: b.x, y: c - b.h / 2 });
+        });
+      }
+      get().commit();
+      set({
+        nodes: get().nodes.map((n) => {
+          const p = pos.get(n.id);
+          return p ? { ...n, position: { x: Math.round(p.x), y: Math.round(p.y) } } : n;
+        }),
+        dirty: true,
+      });
+    },
+
     newDoc() {
       get().setPlaying(false);
       set({ ...emptyState(), filePath: null, dirty: false, past: [], future: [], sim: null, view: null, batchResult: null, snapshots: [] });
@@ -518,6 +576,7 @@ export const useApp = create<State & Actions>()((set, get) => {
         return;
       }
       const model = clone(get().toModel());
+      const key = modelKey(model);
       const labels: Record<string, string> = {};
       model.nodes.forEach((n) => (labels[n.id] = n.data.label));
       worker?.terminate();
@@ -527,7 +586,7 @@ export const useApp = create<State & Actions>()((set, get) => {
         const m = ev.data;
         if (m.type === 'progress') set({ batchProgress: m.done });
         else if (m.type === 'done') {
-          set({ batchRunning: false, batchResult: m.result, batchLabels: labels, batchStale: false });
+          set({ batchRunning: false, batchResult: m.result, batchLabels: labels, batchStale: false, batchKey: key });
           worker?.terminate();
           worker = null;
         } else if (m.type === 'error') {

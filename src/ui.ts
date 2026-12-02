@@ -22,14 +22,35 @@ interface UiState {
   shortcutsOpen: boolean;
   /** Height of the charts panel in px; null = default. */
   bottomHeight: number | null;
+  theme: Theme;
   setEditing(id: string | null): void;
   setSettingsOpen(open: boolean): void;
   setShortcutsOpen(open: boolean): void;
   setBottomHeight(h: number): void;
+  setTheme(t: Theme): void;
   dismissToast(id: number): void;
 }
 
 const BOTTOM_KEY = 'flowcraft:bottom-height';
+const THEME_KEY = 'flowcraft:theme';
+
+export type Theme = 'system' | 'light' | 'dark';
+
+function readTheme(): Theme {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === 'light' || t === 'dark' ? t : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+/** 'system' leaves the choice to the OS setting; the others pin it with a root attribute the stylesheet reads. */
+function applyTheme(t: Theme) {
+  if (typeof document === 'undefined') return;
+  if (t === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+}
 
 function readNumber(key: string): number | null {
   try {
@@ -47,6 +68,7 @@ export const useUi = create<UiState>()((set, get) => ({
   settingsOpen: false,
   shortcutsOpen: false,
   bottomHeight: readNumber(BOTTOM_KEY),
+  theme: readTheme(),
   setEditing(editing) {
     set({ editing });
   },
@@ -55,6 +77,15 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setShortcutsOpen(shortcutsOpen) {
     set({ shortcutsOpen });
+  },
+  setTheme(theme) {
+    set({ theme });
+    applyTheme(theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* storage unavailable: the choice lasts for this session */
+    }
   },
   setBottomHeight(bottomHeight) {
     set({ bottomHeight });
@@ -127,3 +158,5 @@ export function toast(message: string, kind: Toast['kind'] = 'info') {
   // errors stay until dismissed: they usually need reading
   if (kind === 'info') setTimeout(() => useUi.getState().dismissToast(id), 3200);
 }
+
+applyTheme(useUi.getState().theme);

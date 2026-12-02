@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { exportImage, openDiagram, saveDiagram } from '../fileio';
 import { useApp } from '../store';
-import { confirmDiscard, useUi } from '../ui';
+import { confirmDiscard, useUi, type Theme } from '../ui';
 import { Icon } from './Icons';
 
 const SPEEDS = [1, 2, 4, 8, 12, 20];
@@ -60,6 +60,29 @@ function MenuItem({ label, shortcut, onClick }: { label: string; shortcut?: stri
   );
 }
 
+const THEMES: [Theme, string][] = [
+  ['system', 'Auto'],
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+];
+
+function ThemeRow() {
+  const theme = useUi((s) => s.theme);
+  const setTheme = useUi((s) => s.setTheme);
+  return (
+    <div className="menu-row" role="group" aria-label="Theme">
+      <span>Theme</span>
+      <div className="seg small">
+        {THEMES.map(([t, label]) => (
+          <button key={t} className={t === theme ? 'on' : ''} aria-pressed={t === theme} onClick={() => setTheme(t)} title={t === 'system' ? 'Follow the system setting' : undefined}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function FileMenu() {
   const filePath = useApp((s) => s.filePath);
   const dirty = useApp((s) => s.dirty);
@@ -95,6 +118,7 @@ function FileMenu() {
             <MenuItem label="Export as PNG" onClick={run(() => exportImage('png'))} />
             <MenuItem label="Export as SVG" onClick={run(() => exportImage('svg'))} />
             <div className="menu-sep" />
+            <ThemeRow />
             <MenuItem label="Keyboard shortcuts" shortcut="?" onClick={run(() => useUi.getState().setShortcutsOpen(true))} />
           </div>
         );

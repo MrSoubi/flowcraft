@@ -13,6 +13,14 @@ const PATHS = {
   settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   resource: 'M4 12h15M14 7l5 5-5 5',
   state: 'M4 12h2M9 12h2M14 12h5M15 8l4 4-4 4',
+  alignLeft: 'M4 4v16M8 7h11v4H8zM8 14h6v4H8z',
+  alignCenter: 'M12 4v16M6 7h12v4H6zM8 14h8v4H8z',
+  alignRight: 'M20 4v16M5 7h11v4H5zM10 14h6v4h-6z',
+  alignTop: 'M4 4h16M7 8h4v11H7zM14 8h4v6h-4z',
+  alignMiddle: 'M4 12h16M7 6h4v12H7zM14 8h4v8h-4z',
+  alignBottom: 'M4 20h16M7 5h4v11H7zM14 10h4v6h-4z',
+  spreadH: 'M4 4v16M20 4v16M10 8h4v8h-4z',
+  spreadV: 'M4 4h16M4 20h16M8 10h8v4H8z',
 } as const;
 
 const FILLED = {

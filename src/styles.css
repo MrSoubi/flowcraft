@@ -53,6 +53,34 @@
     --series-8: #e66767;
   }
 }
+/* dark chosen in the app, whatever the OS says (keep in step with the block above) */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #141413;
+  --panel: #1c1c1b;
+  --canvas: #181817;
+  --fg: #ecebe6;
+  --muted: #9c9b94;
+  --border: #33332f;
+  --hover: #2a2a27;
+  --accent: #3987e5;
+  --danger: #e66767;
+  --edge: #c8c7c0;
+  --state: #9085e9;
+  --grid: #2e2e2b;
+  --axis: #44443f;
+  --node-bg: #222220;
+  --minimap-mask: rgba(20, 20, 19, 0.6);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+}
+
 
 * {
   box-sizing: border-box;
@@ -1306,4 +1334,84 @@ kbd {
   border-radius: 5px;
   background: var(--bg);
   white-space: nowrap;
+}
+
+/* file menu rows that hold a control rather than a command */
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 10px;
+}
+.toolbar .menu-row .seg button {
+  height: 22px;
+}
+
+/* right-click menu */
+.context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.context-menu .menu-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 4px 10px;
+}
+.context-menu .menu-item:hover:not(:disabled),
+.context-menu .menu-item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.context-menu .menu-item.danger {
+  color: var(--danger);
+}
+
+/* alignment */
+.align-grid {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.align-grid .icon-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.align-guide {
+  position: absolute;
+  pointer-events: none;
+  border-left: 1px dashed var(--accent);
+  border-top: 1px dashed var(--accent);
+  z-index: 10;
+}
+
+/* zoom readout in the canvas controls */
+.react-flow__controls-button.zoom-readout {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  width: auto;
+  min-width: 26px;
+  padding: 0 2px;
+  color: var(--muted);
+}
+
+/* during a run, interactive nodes are buttons: say so on hover */
+.canvas.running .mach-node.interactive:not(.register):hover .shape {
+  filter: drop-shadow(0 0 4px var(--accent));
 }

@@ -2,22 +2,26 @@ import {
   Background,
   BackgroundVariant,
   ConnectionLineType,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
   useReactFlow,
+  useViewport,
   ViewportPortal,
   type FinalConnectionState,
   type OnNodeDrag,
 } from '@xyflow/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeKind } from '../engine/types';
 import { edgeTypes } from '../edges/Edges';
 import { nodeTypes, SIZES } from '../nodes/Nodes';
 import { colorHex, useApp, type FEdge, type FNode } from '../store';
 import { openDiagram, saveDiagram } from '../fileio';
 import { useUi } from '../ui';
+import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { Icon } from './Icons';
+import { ALIGN, SPREAD } from './Inspector';
 import { RunBar } from './RunBar';
 import { BUILTIN_TEMPLATES, loadUserTemplates } from '../templates';
 
@@ -61,6 +65,28 @@ function ConnectSwitch() {
   );
 }
 
+/** Current zoom; click to go back to 100%. */
+function ZoomReadout() {
+  const { zoom } = useViewport();
+  const rf = useReactFlow();
+  return (
+    <ControlButton className="zoom-readout" onClick={() => rf.zoomTo(1, { duration: 200 })} title="Zoom level: click for 100%" aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}>
+      {Math.round(zoom * 100)}%
+    </ControlButton>
+  );
+}
+
+/** A dashed line between two nodes whose centres line up, in diagram coordinates. */
+interface Guide {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+const SNAP_DISTANCE = 6;
+const ADD_HERE: NodeKind[] = ['pool', 'source', 'drain', 'converter', 'gate', 'register'];
+
 export function Canvas() {
   const nodes = useApp((s) => s.nodes);
   const edges = useApp((s) => s.edges);
@@ -72,6 +98,19 @@ export function Canvas() {
   const rf = useReactFlow();
   const wrapper = useRef<HTMLDivElement>(null);
   const frameDrag = useRef<Map<string, { start: { x: number; y: number }; children: Map<string, { x: number; y: number }> }>>(new Map());
+  const snap = useRef<{ id: string; x: number; y: number } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  // During a run a click on an interactive node plays it; it should not also change the selection.
+  const shownNodes = useMemo(
+    () =>
+      running
+        ? nodes.map((n) => (n.type === 'mach' && n.data.activation === 'interactive' && n.data.kind !== 'register' ? { ...n, selectable: false } : n))
+        : nodes,
+    [nodes, running],
+  );
 
   const onConnectEnd = useCallback((event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
     if (state.isValid || !state.fromNode) return;
@@ -103,7 +142,39 @@ export function Canvas() {
     }
   }, []);
 
-  const onNodeDrag: OnNodeDrag<FNode> = useCallback((_e, _node, dragged) => {
+  const onNodeDrag: OnNodeDrag<FNode> = useCallback((e, _node, dragged) => {
+    // One node dragged alone snaps its centre to the centre of a node it lines up with (Alt = free).
+    snap.current = null;
+    let lines: Guide[] = [];
+    const d = dragged[0];
+    if (dragged.length === 1 && d.type === 'mach' && !e.altKey) {
+      const w = d.measured?.width ?? 56;
+      const h = d.measured?.height ?? 56;
+      const cx = d.position.x + w / 2;
+      const cy = d.position.y + h / 2;
+      let bx: { delta: number; ox: number; oy: number } | null = null;
+      let by: { delta: number; ox: number; oy: number } | null = null;
+      for (const o of useApp.getState().nodes) {
+        if (o.id === d.id || o.type !== 'mach') continue;
+        const ox = o.position.x + (o.measured?.width ?? 56) / 2;
+        const oy = o.position.y + (o.measured?.height ?? 56) / 2;
+        const dx = ox - cx;
+        const dy = oy - cy;
+        if (Math.abs(dx) <= SNAP_DISTANCE && (!bx || Math.abs(dy) < Math.abs(bx.oy - cy))) bx = { delta: dx, ox, oy };
+        if (Math.abs(dy) <= SNAP_DISTANCE && (!by || Math.abs(dx) < Math.abs(by.ox - cx))) by = { delta: dy, ox, oy };
+      }
+      if (bx || by) {
+        const x = d.position.x + (bx?.delta ?? 0);
+        const y = d.position.y + (by?.delta ?? 0);
+        const ncx = x + w / 2;
+        const ncy = y + h / 2;
+        snap.current = { id: d.id, x, y };
+        if (bx) lines.push({ x1: ncx, y1: Math.min(ncy, bx.oy) - 40, x2: ncx, y2: Math.max(ncy, bx.oy) + 40 });
+        if (by) lines.push({ x1: Math.min(ncx, by.ox) - 40, y1: ncy, x2: Math.max(ncx, by.ox) + 40, y2: ncy });
+        useApp.getState().setNodes((ns) => ns.map((n) => (n.id === d.id ? { ...n, position: { x, y } } : n)));
+      }
+    }
+    setGuides((g) => (g.length || lines.length ? lines : g));
     if (!frameDrag.current.size) return;
     const moves = new Map<string, { x: number; y: number }>();
     for (const f of dragged) {
@@ -115,6 +186,98 @@ export function Canvas() {
     }
     if (moves.size) useApp.getState().setNodes((ns) => ns.map((n) => (moves.has(n.id) ? { ...n, position: moves.get(n.id)! } : n)));
   }, []);
+
+  const onNodeDragStop: OnNodeDrag<FNode> = useCallback(() => {
+    // the library ends the drag on its own grid position: put the node back on the line it snapped to
+    const s = snap.current;
+    if (s) useApp.getState().setNodes((ns) => ns.map((n) => (n.id === s.id ? { ...n, position: { x: s.x, y: s.y } } : n)));
+    snap.current = null;
+    setGuides([]);
+  }, []);
+
+  // ----- right-click menus -----
+  const selectionItems = useCallback((): MenuEntry[] => {
+    const s = useApp.getState();
+    const sel = s.nodes.filter((n) => n.selected);
+    const one = sel.length === 1 ? sel[0] : null;
+    const items: MenuEntry[] = [];
+    if (one && one.type !== 'note' && !s.sim) items.push({ label: 'Rename', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(one.id) });
+    items.push(
+      {
+        label: 'Duplicate',
+        shortcut: 'Ctrl+D',
+        onClick: () => {
+          useApp.getState().copy();
+          useApp.getState().paste();
+        },
+      },
+      { label: 'Copy', shortcut: 'Ctrl+C', onClick: () => useApp.getState().copy() },
+    );
+    if (sel.length > 1) {
+      items.push('sep');
+      for (const [mode, , label] of ALIGN) items.push({ label, onClick: () => useApp.getState().alignSelection(mode) });
+      for (const [mode, , label] of SPREAD) items.push({ label, disabled: sel.length < 3, onClick: () => useApp.getState().alignSelection(mode) });
+    }
+    items.push('sep', { label: sel.length > 1 ? `Delete ${sel.length} nodes` : 'Delete', shortcut: 'Del', danger: true, onClick: () => useApp.getState().deleteSelection() });
+    return items;
+  }, []);
+
+  const onNodeContextMenu = useCallback(
+    (e: React.MouseEvent, node: FNode) => {
+      e.preventDefault();
+      const s = useApp.getState();
+      // right-clicking outside the selection acts on that node alone
+      if (!s.nodes.find((n) => n.id === node.id)?.selected) {
+        useApp.setState({
+          nodes: s.nodes.map((n) => ({ ...n, selected: n.id === node.id })),
+          edges: s.edges.map((x) => (x.selected ? { ...x, selected: false } : x)),
+        });
+      }
+      setMenu({ x: e.clientX, y: e.clientY, items: selectionItems() });
+    },
+    [selectionItems],
+  );
+
+  const onSelectionContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      setMenu({ x: e.clientX, y: e.clientY, items: selectionItems() });
+    },
+    [selectionItems],
+  );
+
+  const onEdgeContextMenu = useCallback((e: React.MouseEvent, edge: FEdge) => {
+    e.preventDefault();
+    const s = useApp.getState();
+    s.selectEdge(edge.id);
+    const editable = edge.data?.kind === 'resource' || edge.data?.role !== 'trigger';
+    const items: MenuEntry[] = [];
+    if (editable && !s.sim)
+      items.push({ label: edge.data?.kind === 'resource' ? 'Edit amount' : 'Edit label', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(edge.id) }, 'sep');
+    items.push({ label: 'Delete connection', shortcut: 'Del', danger: true, onClick: () => useApp.getState().deleteSelection() });
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  }, []);
+
+  const onPaneContextMenu = useCallback(
+    (e: React.MouseEvent | MouseEvent) => {
+      e.preventDefault();
+      const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const here = { x: Math.round(at.x / 10) * 10, y: Math.round(at.y / 10) * 10 };
+      const s = useApp.getState();
+      const items: MenuEntry[] = [
+        { label: 'Paste here', shortcut: 'Ctrl+V', disabled: !s.clipboard, onClick: () => useApp.getState().paste(here) },
+        { label: 'Select all', shortcut: 'Ctrl+A', onClick: () => useApp.getState().setNodes((ns) => ns.map((n) => ({ ...n, selected: true }))) },
+        { label: 'Fit diagram in view', shortcut: 'F', onClick: () => rf.fitView({ maxZoom: 1.1, padding: 0.25, duration: 200 }) },
+        'sep',
+        ...ADD_HERE.map((kind): MenuEntry => {
+          const [w, h] = SIZES[kind] ?? [56, 56];
+          return { label: `Add ${kind} here`, onClick: () => useApp.getState().addNode(kind, { x: here.x - Math.round(w / 20) * 10, y: here.y - Math.round(h / 20) * 10 }) };
+        }),
+      ];
+      setMenu({ x: e.clientX, y: e.clientY, items });
+    },
+    [rf],
+  );
 
   const onNodeClick = useCallback((_e: React.MouseEvent, node: FNode) => {
     const s = useApp.getState();
@@ -203,7 +366,7 @@ export function Canvas() {
   return (
     <div className={`canvas connect-${connectKind} ${running ? 'running' : ''}`} ref={wrapper} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <ReactFlow
-        nodes={nodes}
+        nodes={shownNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -213,6 +376,11 @@ export function Canvas() {
         onConnectEnd={onConnectEnd}
         onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
+        onNodeDragStop={onNodeDragStop}
+        onNodeContextMenu={onNodeContextMenu}
+        onSelectionContextMenu={onSelectionContextMenu}
+        onEdgeContextMenu={onEdgeContextMenu}
+        onPaneContextMenu={onPaneContextMenu}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
@@ -233,13 +401,23 @@ export function Canvas() {
       >
         <ViewportPortal>
           <Markers />
+          {guides.map((g, i) => (
+            <div
+              key={i}
+              className="align-guide"
+              style={{ left: g.x1, top: g.y1, width: Math.max(0, g.x2 - g.x1), height: Math.max(0, g.y2 - g.y1) }}
+            />
+          ))}
         </ViewportPortal>
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--grid)" />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false}>
+          <ZoomReadout />
+        </Controls>
         <MiniMap pannable zoomable maskColor="var(--minimap-mask)" nodeColor="var(--muted)" style={{ width: 150, height: 100 }} />
       </ReactFlow>
       {!running && <ConnectSwitch />}
       <RunBar />
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
     </div>
   );
 }
