@@ -17,6 +17,9 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
+    "docs:dev": "vitepress dev docs --port 5173",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs --port 4173",
     "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/dist/flowcraft-mcp.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\""
   },
   "type": "module",
@@ -41,6 +44,7 @@
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
+    "vitepress": "^1.6.4",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },

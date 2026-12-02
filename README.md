@@ -6,7 +6,7 @@
 A desktop tool for game designers: draw a game economy as a graph of resource nodes and
 connections, simulate it step by step or in batches, and read the charts to balance it.
 
-![Flowcraft editor showing a wood → planks → houses production chain](docs/screenshot.png)
+![Flowcraft editor showing a wood → planks → houses production chain](docs/public/screenshot.png)
 
 - **Editor** — pools, sources, drains, converters, traders, gates, registers, delays, queues and
   end conditions, linked by resource and state connections. Undo/redo, copy/paste, groups, notes,
@@ -18,8 +18,9 @@ connections, simulate it step by step or in batches, and read the charts to bala
 - **Agents** — an MCP server lets AI agents such as Claude build, edit and simulate diagrams,
   live in the open app or headless on files.
 
-The full feature list, the label/formula syntax and the exact simulation step rules are in
-[docs/REFERENCE.md](docs/REFERENCE.md).
+**[Read the user manual](https://mrsoubi.github.io/flowcraft/)** for a tutorial and a guide to
+every node, connection and chart. The full feature list, the label/formula syntax and the exact
+simulation step rules are in [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built with Tauri 2, React, TypeScript, [React Flow](https://reactflow.dev), Zustand and Recharts.
 
@@ -63,6 +64,7 @@ works except native open/save dialogs and the agent live mode.
 | `npm run dev` | Web-only dev server on http://localhost:1420 (no native dialogs) |
 | `npm test` | Engine and agent-API unit tests |
 | `npm run build` | Type-check and build the web front end |
+| `npm run docs:dev` | Preview the user manual (`docs/`) on http://localhost:5173/flowcraft/ |
 | `npm run build:mcp` | Build the agent MCP server → `mcp/dist/flowcraft-mcp.mjs` |
 
 ## Using it
@@ -117,7 +119,7 @@ requests from web pages (with an `Origin` header) are refused.
 | `src/api/` | Agent commands, shared by the live app and the headless MCP server |
 | `mcp/` | MCP server (stdio) |
 | `src-tauri/` | Rust desktop shell and the local agent endpoint |
-| `docs/` | Feature reference and simulation step rules |
+| `docs/` | User manual (VitePress, published with GitHub Pages), feature reference and step rules |
 
 ## Contributing
 
