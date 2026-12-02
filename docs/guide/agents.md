@@ -9,7 +9,9 @@ assistants access to tools. This page is optional: everything in Flowcraft works
 
 ## Set it up
 
-Build the agent server once, from the Flowcraft folder:
+The agent server is built from the Flowcraft source code, so you need a copy of it even if
+you installed the app from an installer (see [Build it from source](./getting-started#build-it-from-source)).
+Build the server once, from that folder:
 
 ```bash
 npm run build:mcp
@@ -70,5 +72,6 @@ a quick way to explore a balance question.
 ## How the connection is secured
 
 In live mode the app accepts commands only from your own computer, and only from a program
-that presents a random token which the app writes to a file readable by you alone
-(`~/.config/flowcraft/api.json`). Web pages cannot use it.
+that presents a random token which the app writes to a file in your user folder
+(`~/.config/flowcraft/api.json`, or `%USERPROFILE%\.config\flowcraft\api.json` on Windows).
+Web pages cannot use it.

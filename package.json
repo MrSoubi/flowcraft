@@ -17,10 +17,13 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
+    "app:build:windows": "bash scripts/build-windows.sh",
     "docs:dev": "vitepress dev docs --port 5173",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs --port 4173",
-    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/dist/flowcraft-mcp.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\""
+    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/dist/flowcraft-mcp.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
+    "version": "node scripts/sync-version.mjs && git add CHANGELOG.md src-tauri/Cargo.toml src-tauri/Cargo.lock",
+    "version:check": "node scripts/sync-version.mjs --check"
   },
   "type": "module",
   "dependencies": {

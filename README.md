@@ -24,7 +24,17 @@ simulation step rules are in [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built with Tauri 2, React, TypeScript, [React Flow](https://reactflow.dev), Zustand and Recharts.
 
-## Getting started
+## Download
+
+Installers are on the [releases page](https://github.com/MrSoubi/flowcraft/releases/latest):
+
+| System | File | Notes |
+|---|---|---|
+| Ubuntu / Debian | `Flowcraft_<version>_amd64.deb` | `sudo apt install ./Flowcraft_<version>_amd64.deb` |
+| Other Linux | `Flowcraft_<version>_amd64.AppImage` | `chmod +x` the file, then run it |
+| Windows 10 / 11 | `Flowcraft_<version>_x64-setup.exe` | Not code-signed: SmartScreen shows a warning, choose "More info" → "Run anyway" |
+
+## Build from source
 
 ### Prerequisites
 
@@ -37,9 +47,8 @@ Built with Tauri 2, React, TypeScript, [React Flow](https://reactflow.dev), Zust
   sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
   ```
 
-Flowcraft is developed and tested on Linux. Tauri also targets macOS and Windows, but those are
-untested here: the release bundle is configured for `.deb` and AppImage only, and the agent live
-mode looks for its connection file under `~/.config`.
+Flowcraft is developed and tested on Linux. The Windows installer is cross-built from Linux and
+has had less testing; macOS is untested.
 
 ### Install and run
 
@@ -61,6 +70,7 @@ works except native open/save dialogs and the agent live mode.
 |---|---|
 | `npm run app:dev` | Desktop app with hot reload |
 | `npm run app:build` | Release build → `src-tauri/target/release/bundle/` (`.deb`, AppImage) |
+| `npm run app:build:windows` | Windows installer, cross-built from Linux in a podman/docker container |
 | `npm run dev` | Web-only dev server on http://localhost:1420 (no native dialogs) |
 | `npm test` | Engine and agent-API unit tests |
 | `npm run build` | Type-check and build the web front end |
@@ -107,7 +117,7 @@ Tools: `status`, `guide`, `get_diagram`, `list_templates`, `get_selection`, `scr
 `run_simulation`, `step_simulation`, `reset_simulation`, `run_batch`.
 
 How live mode connects: the app listens on a random `127.0.0.1` port and writes the port and a random
-token to `~/.config/flowcraft/api.json` (readable only by you). Every request needs that token, and
+token to `~/.config/flowcraft/api.json` (`%USERPROFILE%\.config\flowcraft\api.json` on Windows; readable only by you on Linux). Every request needs that token, and
 requests from web pages (with an `Origin` header) are refused.
 
 ## Project layout

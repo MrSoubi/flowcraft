@@ -57,7 +57,7 @@ changes. Then save it.
 ## Open and Save behave like downloads
 
 You are running Flowcraft in a browser. That mode uses the browser's upload and download
-instead of file dialogs. Run the [desktop app](./getting-started#run-the-desktop-app) for
+instead of file dialogs. Install the [desktop app](./getting-started) for
 native dialogs.
 
 ## Something else

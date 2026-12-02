@@ -13,11 +13,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
+import pkg from '../package.json';
 import { NODE_KINDS } from '../src/api/commands';
 import { createHeadless } from '../src/api/headless';
 
 const MODE = (process.env.FLOWCRAFT_MODE ?? 'auto').toLowerCase();
-const VERSION = '0.1.0';
+const VERSION: string = pkg.version;
 
 const headless = createHeadless({
   read: (p) => readFile(p, 'utf8'),
