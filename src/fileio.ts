@@ -53,13 +53,24 @@ export async function saveDiagram(saveAs = false) {
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
       const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+      const pick = (suggested: string | null) => save({ filters: FILTER, defaultPath: suggested ?? 'diagram.flow.json' });
       let path = s.filePath;
+      let picked = false;
       if (!path || saveAs) {
-        const picked = await save({ filters: FILTER, defaultPath: path ?? 'diagram.flow.json' });
-        if (!picked) return;
-        path = picked;
+        path = await pick(path);
+        if (!path) return;
+        picked = true;
       }
-      await writeTextFile(path, text);
+      try {
+        await writeTextFile(path, text);
+      } catch (e) {
+        // File access is granted per session by the dialog: a path restored after a restart, or set by an
+        // agent, has to be confirmed in the dialog once.
+        if (picked) throw e;
+        path = await pick(path);
+        if (!path) return;
+        await writeTextFile(path, text);
+      }
       s.setFilePath(path);
       s.markSaved();
       return;

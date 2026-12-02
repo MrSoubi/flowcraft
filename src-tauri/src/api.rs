@@ -6,7 +6,7 @@
 //! * `GET /ping` and `POST /rpc` with `{"method": ..., "params": {...}}`.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -135,12 +135,21 @@ pub fn start(app: AppHandle) -> Result<(), String> {
             let _ = std::fs::create_dir_all(dir);
         }
         let info = json!({ "port": port, "token": token, "pid": std::process::id() });
-        std::fs::write(&path, info.to_string()).map_err(|e| e.to_string())?;
+        // The file holds the token: create it private, and tighten a leftover file before writing to it.
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut file = opts.open(&path).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+            file.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
         }
+        file.write_all(info.to_string().as_bytes()).map_err(|e| e.to_string())?;
     }
 
     let server = Arc::new(server);
