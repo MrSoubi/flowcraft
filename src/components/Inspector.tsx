@@ -1,0 +1,373 @@
+import { useState } from 'react';
+import { identOf, type EdgeData, type NodeData } from '../engine/types';
+import { useApp, type FEdge, type FNode } from '../store';
+
+function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  );
+}
+
+function Num({ value, onChange, min, max, step }: { value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      value={text ?? String(value)}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) onChange(v);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+
+function Select<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as T)}>
+      {options.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ColorSelect({ value, onChange, allowAny }: { value: string; onChange: (v: string) => void; allowAny?: boolean }) {
+  const colors = useApp((s) => s.colors);
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      {allowAny && <option value="">any</option>}
+      {colors.map((c) => (
+        <option key={c.name} value={c.name}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const KIND_INFO: Record<string, string> = {
+  pool: 'Stores resources.',
+  source: 'Produces resources along its outputs.',
+  drain: 'Destroys resources it pulls.',
+  converter: 'Collects every input amount, then produces its outputs.',
+  trader: 'Pulls all inputs at once and routes each unit to the output of the same color.',
+  gate: 'Routes arriving resources to its outputs by weight (deterministic) or probability (random).',
+  register: 'A computed value usable in formulas. Interactive: a value the player sets.',
+  delay: 'Holds each arriving batch for N steps.',
+  queue: 'Releases one unit at a time, every N steps.',
+  end: 'Ends the run when all its activators are true, or when triggered.',
+  note: 'Free text on the canvas.',
+  group: 'A frame: moving it moves everything inside.',
+};
+
+function NodeInspector({ node }: { node: FNode }) {
+  const update = useApp((s) => s.updateNode);
+  const err = useApp((s) => s.errors[node.id]);
+  const d = node.data;
+  const set = (p: Partial<NodeData>) => update(node.id, p);
+  const k = d.kind;
+  const flowing = ['pool', 'source', 'drain', 'converter', 'trader', 'gate', 'delay', 'queue', 'end'].includes(k);
+  const ident = identOf(d.label);
+  return (
+    <>
+      <h3>{k === 'group' ? 'Group' : k[0].toUpperCase() + k.slice(1)}</h3>
+      <p className="muted small">{KIND_INFO[k]}</p>
+      {k === 'note' ? (
+        <Field label="Text">
+          <textarea rows={5} value={d.text ?? ''} onChange={(e) => set({ text: e.target.value })} />
+        </Field>
+      ) : (
+        <Field label="Label" hint={ident && k !== 'group' ? <>Referenced in formulas as <code>{ident}</code></> : undefined}>
+          <input value={d.label} onChange={(e) => set({ label: e.target.value })} />
+        </Field>
+      )}
+      {(flowing || k === 'register') && k !== 'end' && (
+        <Field label="Activation">
+          <Select
+            value={d.activation}
+            onChange={(v) => set({ activation: v })}
+            options={
+              k === 'register'
+                ? [
+                    ['passive', 'Computed (formula)'],
+                    ['interactive', 'Interactive (player-set)'],
+                  ]
+                : [
+                    ['passive', 'Passive'],
+                    ['automatic', 'Automatic (every step)'],
+                    ['interactive', 'Interactive (click)'],
+                    ['onstart', 'On start'],
+                  ]
+            }
+          />
+        </Field>
+      )}
+      {k === 'end' && (
+        <Field label="Activation" hint="Ends when all activators are true, or when triggered / clicked.">
+          <Select
+            value={d.activation === 'interactive' ? 'interactive' : 'passive'}
+            onChange={(v) => set({ activation: v })}
+            options={[
+              ['passive', 'By condition / trigger'],
+              ['interactive', 'Interactive (click to end)'],
+            ]}
+          />
+        </Field>
+      )}
+      {k === 'pool' && (
+        <Field label="Mode">
+          <Select value={d.mode} onChange={(v) => set({ mode: v })} options={[['pull', 'Pull from inputs'], ['push', 'Push to outputs']]} />
+        </Field>
+      )}
+      {['pool', 'drain', 'converter', 'gate', 'source', 'delay', 'queue'].includes(k) && (
+        <Field label="Distribution" hint={d.distribution === 'all' ? 'Moves nothing unless every amount fits.' : 'Moves as much as possible.'}>
+          <Select value={d.distribution} onChange={(v) => set({ distribution: v })} options={[['any', 'Any'], ['all', 'All']]} />
+        </Field>
+      )}
+      {['pool', 'source', 'converter', 'group'].includes(k) && (
+        <Field label={k === 'pool' ? 'Color (starting resources)' : k === 'group' ? 'Color' : 'Produces color'}>
+          <ColorSelect value={d.color} onChange={(v) => set({ color: v })} />
+        </Field>
+      )}
+      {k === 'pool' && (
+        <div className="row">
+          <Field label="Start">
+            <Num value={d.initial} min={0} onChange={(v) => set({ initial: Math.max(0, Math.floor(v)) })} />
+          </Field>
+          <Field label="Capacity" hint="-1 = none">
+            <Num value={d.capacity} min={-1} onChange={(v) => set({ capacity: Math.floor(v) })} />
+          </Field>
+        </div>
+      )}
+      {k === 'gate' && (
+        <Field label="Gate type" hint={d.gateType === 'random' ? 'Output labels are probabilities (30%) or weights.' : 'Output labels are weights; distributes in proportion.'}>
+          <Select value={d.gateType} onChange={(v) => set({ gateType: v })} options={[['deterministic', 'Deterministic'], ['random', 'Random']]} />
+        </Field>
+      )}
+      {k === 'register' && d.activation !== 'interactive' && (
+        <Field label="Formula" hint={err ? <span className="danger">{err}</span> : 'e.g. gold * 0.1 + lvl, D6, rand(1,4)'}>
+          <input className="mono" value={d.formula} onChange={(e) => set({ formula: e.target.value })} />
+        </Field>
+      )}
+      {k === 'register' && d.activation === 'interactive' && (
+        <div className="row">
+          <Field label="Start">
+            <Num value={d.initial} onChange={(v) => set({ initial: v })} />
+          </Field>
+          <Field label="Min">
+            <Num value={d.min} onChange={(v) => set({ min: v })} />
+          </Field>
+          <Field label="Max">
+            <Num value={d.max} onChange={(v) => set({ max: v })} />
+          </Field>
+        </div>
+      )}
+      {(k === 'delay' || k === 'queue') && (
+        <Field label="Delay (steps)" hint={err ? <span className="danger">{err}</span> : 'Number or expression, e.g. 3 or D4'}>
+          <input className="mono" value={d.delay} onChange={(e) => set({ delay: e.target.value })} />
+        </Field>
+      )}
+      {d.activation === 'interactive' && k !== 'register' && (
+        <Field label={`Auto-play chance: ${d.autoChance}%`} hint="How often a simulated player clicks this node (auto-play and batch runs).">
+          <input type="range" min={0} max={100} value={d.autoChance} onChange={(e) => set({ autoChance: +e.target.value })} />
+        </Field>
+      )}
+      {['pool', 'register', 'delay', 'queue'].includes(k) && (
+        <label className="check">
+          <input type="checkbox" checked={d.chart} onChange={(e) => set({ chart: e.target.checked })} /> Show in charts
+        </label>
+      )}
+    </>
+  );
+}
+
+function EdgeInspector({ edge }: { edge: FEdge }) {
+  const update = useApp((s) => s.updateEdge);
+  const err = useApp((s) => s.errors[edge.id]);
+  const nodes = useApp((s) => s.nodes);
+  const d = edge.data as EdgeData;
+  const set = (p: Partial<EdgeData>) => update(edge.id, p);
+  const src = nodes.find((n) => n.id === edge.source)?.data.label;
+  const tgt = nodes.find((n) => n.id === edge.target)?.data.label;
+  const tgtKind = nodes.find((n) => n.id === edge.target)?.data.kind;
+  if (d.kind === 'resource') {
+    return (
+      <>
+        <h3>Resource connection</h3>
+        <p className="muted small">
+          {src} → {tgt}
+        </p>
+        <Field
+          label={tgtKind === 'gate' || nodes.find((n) => n.id === edge.source)?.data.kind === 'gate' ? 'Amount / weight' : 'Amount per activation'}
+          hint={err ? <span className="danger">{err}</span> : <>3 · D6 · 2D6+1 · 1..4 · 20% · all · gold*0.1</>}
+        >
+          <input className="mono" value={d.label} onChange={(e) => set({ label: e.target.value })} />
+        </Field>
+        <div className="row">
+          <Field label="Color">
+            <ColorSelect value={d.color} allowAny onChange={(v) => set({ color: v })} />
+          </Field>
+          <Field label="Every N steps">
+            <Num value={d.interval} min={1} onChange={(v) => set({ interval: Math.max(1, Math.floor(v)) })} />
+          </Field>
+        </div>
+      </>
+    );
+  }
+  const roles: [EdgeData['role'], string][] = d.targetEdge
+    ? [['modifier', 'Modifier']]
+    : [
+        ['modifier', 'Modifier'],
+        ['trigger', 'Trigger'],
+        ['activator', 'Activator'],
+      ];
+  return (
+    <>
+      <h3>State connection</h3>
+      <p className="muted small">
+        {src} → {d.targetEdge ? 'a resource connection' : tgt}
+      </p>
+      <Field label="Role">
+        <Select
+          value={d.role}
+          options={roles}
+          onChange={(role) => set({ role, label: role === 'activator' ? '>=1' : role === 'modifier' ? '+1' : '' })}
+        />
+      </Field>
+      {d.role !== 'trigger' && (
+        <Field
+          label={d.role === 'modifier' ? 'Factor' : 'Condition'}
+          hint={
+            err ? (
+              <span className="danger">{err}</span>
+            ) : d.role === 'modifier' ? (
+              d.targetEdge ? 'Adds factor × source value to the connection’s amount.' : tgtKind === 'register' ? 'Adds factor × source value to the register.' : 'Modifiers only affect registers and resource connections — drop one on a connection’s label.'
+            ) : (
+              '>=5 · <3 · ==0 · !=2 · 3..7'
+            )
+          }
+        >
+          <input className="mono" value={d.label} onChange={(e) => set({ label: e.target.value })} />
+        </Field>
+      )}
+      {d.role === 'trigger' && <p className="muted small">Fires the target whenever the source fires successfully (same step).</p>}
+      <Field label="Read color" hint="Which color of the source pool to read (any = total).">
+        <ColorSelect value={d.color} allowAny onChange={(v) => set({ color: v })} />
+      </Field>
+    </>
+  );
+}
+
+function DiagramSettings() {
+  const settings = useApp((s) => s.settings);
+  const setSettings = useApp((s) => s.setSettings);
+  const globals = useApp((s) => s.globals);
+  const setGlobals = useApp((s) => s.setGlobals);
+  const colors = useApp((s) => s.colors);
+  const setColors = useApp((s) => s.setColors);
+  return (
+    <>
+      <h3>Diagram</h3>
+      <div className="row">
+        <Field label="Max steps">
+          <Num value={settings.maxSteps} min={1} onChange={(v) => setSettings({ maxSteps: Math.max(1, Math.floor(v)) })} />
+        </Field>
+        <Field label="Seed">
+          <Num value={settings.seed} onChange={(v) => setSettings({ seed: Math.floor(v) })} />
+        </Field>
+      </div>
+      <Field label="Time mode">
+        <Select
+          value={settings.timeMode}
+          onChange={(v) => setSettings({ timeMode: v })}
+          options={[
+            ['sync', 'Synchronous (timed steps)'],
+            ['turn', 'Turn-based (End turn)'],
+          ]}
+        />
+      </Field>
+      {settings.timeMode === 'turn' && (
+        <Field label="Actions per turn" hint="0 = unlimited">
+          <Num value={settings.actionsPerTurn} min={0} onChange={(v) => setSettings({ actionsPerTurn: Math.max(0, Math.floor(v)) })} />
+        </Field>
+      )}
+
+      <h4>Variables</h4>
+      <p className="muted small">Constants usable in any label or formula.</p>
+      {globals.map((g, i) => (
+        <div className="row tight" key={i}>
+          <input
+            className="mono"
+            value={g.name}
+            placeholder="name"
+            onChange={(e) => setGlobals(globals.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+          />
+          <Num value={g.value} onChange={(v) => setGlobals(globals.map((x, j) => (j === i ? { ...x, value: v } : x)))} />
+          <button className="icon" title="Remove" onClick={() => setGlobals(globals.filter((_, j) => j !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      <button onClick={() => setGlobals([...globals, { name: `var${globals.length + 1}`, value: 1 }])}>+ Variable</button>
+
+      <h4>Resource colors</h4>
+      {colors.map((c, i) => (
+        <div className="row tight" key={i}>
+          <input
+            value={c.name}
+            disabled={c.name === 'default'}
+            onChange={(e) => setColors(colors.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+          />
+          {c.name === 'default' ? (
+            <span className="muted small swatch-default">theme</span>
+          ) : (
+            <input type="color" value={c.hex || '#888888'} onChange={(e) => setColors(colors.map((x, j) => (j === i ? { ...x, hex: e.target.value } : x)))} />
+          )}
+          {c.name !== 'default' && (
+            <button className="icon" title="Remove" onClick={() => setColors(colors.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      <button onClick={() => setColors([...colors, { name: `color${colors.length}`, hex: '#e07b39' }])}>+ Color</button>
+    </>
+  );
+}
+
+export function Inspector() {
+  const node = useApp((s) => {
+    const sel = s.nodes.filter((n) => n.selected);
+    return sel.length === 1 ? sel[0] : null;
+  });
+  const multi = useApp((s) => s.nodes.filter((n) => n.selected).length);
+  const edge = useApp((s) => (multi ? null : s.edges.find((e) => e.selected) ?? null));
+  return (
+    <aside className="inspector">
+      {node ? (
+        <NodeInspector key={node.id} node={node} />
+      ) : edge ? (
+        <EdgeInspector key={edge.id} edge={edge} />
+      ) : multi > 1 ? (
+        <>
+          <h3>{multi} nodes selected</h3>
+          <p className="muted small">Ctrl+C / Ctrl+V to copy, Delete to remove, or save them as a template from the palette.</p>
+        </>
+      ) : (
+        <DiagramSettings />
+      )}
+    </aside>
+  );
+}
