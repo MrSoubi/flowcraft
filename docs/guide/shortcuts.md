@@ -6,7 +6,7 @@ Press `?` in the app to show this list at any time.
 
 | Key | Action |
 |---|---|
-| Double-click | Rename a node, or edit a connection's label |
+| `F2` or double-click | Rename the selected node, or edit the selected connection's label |
 | `R` | Draw resource connections |
 | `S` | Draw state connections |
 | `Delete` or `Backspace` | Remove the selection |

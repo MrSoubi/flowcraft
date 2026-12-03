@@ -201,7 +201,7 @@ export function Canvas() {
     const sel = s.nodes.filter((n) => n.selected);
     const one = sel.length === 1 ? sel[0] : null;
     const items: MenuEntry[] = [];
-    if (one && one.type !== 'note' && !s.sim) items.push({ label: 'Rename', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(one.id) });
+    if (one && one.type !== 'note' && !s.sim) items.push({ label: 'Rename', shortcut: 'F2', onClick: () => useUi.getState().setEditing(one.id) });
     items.push(
       {
         label: 'Duplicate',
@@ -253,7 +253,7 @@ export function Canvas() {
     const editable = edge.data?.kind === 'resource' || edge.data?.role !== 'trigger';
     const items: MenuEntry[] = [];
     if (editable && !s.sim)
-      items.push({ label: edge.data?.kind === 'resource' ? 'Edit amount' : 'Edit label', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(edge.id) }, 'sep');
+      items.push({ label: edge.data?.kind === 'resource' ? 'Edit amount' : 'Edit label', shortcut: 'F2', onClick: () => useUi.getState().setEditing(edge.id) }, 'sep');
     items.push({ label: 'Delete connection', shortcut: 'Del', danger: true, onClick: () => useApp.getState().deleteSelection() });
     setMenu({ x: e.clientX, y: e.clientY, items });
   }, []);
@@ -354,6 +354,19 @@ export function Canvas() {
         // a focused button or menu already handles Enter itself
         if (e.key === 'Enter' && (e.target as HTMLElement).closest('button, summary, a')) return;
         s.stepSim();
+      }
+      else if (e.key === 'F2') {
+        // rename the one selected node, or edit the one selected connection (same rules as a double-click)
+        if (s.sim) return;
+        const sel = s.nodes.filter((n) => n.selected);
+        const selEdges = s.edges.filter((x) => x.selected);
+        if (sel.length === 1 && !selEdges.length && sel[0].type !== 'note') {
+          e.preventDefault();
+          useUi.getState().setEditing(sel[0].id);
+        } else if (!sel.length && selEdges.length === 1 && (selEdges[0].data?.kind === 'resource' || selEdges[0].data?.role !== 'trigger')) {
+          e.preventDefault();
+          useUi.getState().setEditing(selEdges[0].id);
+        }
       }
       else if (e.key === 'Escape') s.resetSim();
       else if (e.key === '?') useUi.getState().setShortcutsOpen(true);

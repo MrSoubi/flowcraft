@@ -6,6 +6,9 @@ All notable changes to Flowcraft are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `F2` renames the selected node or edits the selected connection's label.
+
 ## [0.1.0] - 2026-12-02
 
 First public release.
