@@ -86,6 +86,11 @@ interface Guide {
 
 const SNAP_DISTANCE = 6;
 const ADD_HERE: NodeKind[] = ['pool', 'source', 'drain', 'converter', 'gate', 'register'];
+/** Nodes offered when a connection is released on empty canvas: the ones that connection can usefully end at. */
+const CONNECT_TO: Record<'resource' | 'state', NodeKind[]> = {
+  resource: ['pool', 'drain', 'converter', 'gate', 'trader', 'delay', 'queue'],
+  state: ['pool', 'source', 'drain', 'converter', 'gate', 'register', 'delay', 'queue', 'end'],
+};
 
 export function Canvas() {
   const nodes = useApp((s) => s.nodes);
@@ -115,11 +120,26 @@ export function Canvas() {
   const onConnectEnd = useCallback((event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
     if (state.isValid || !state.fromNode) return;
     const s = useApp.getState();
-    if (s.connectKind !== 'state') return;
     const pt = 'changedTouches' in event ? event.changedTouches[0] : event;
-    const el = document.elementFromPoint(pt.clientX, pt.clientY)?.closest<HTMLElement>('[data-edgeid]');
-    if (el?.dataset.edgeid) s.connectToEdge(state.fromNode.id, el.dataset.edgeid);
-  }, []);
+    const under = document.elementFromPoint(pt.clientX, pt.clientY);
+    const el = under?.closest<HTMLElement>('[data-edgeid]');
+    if (el?.dataset.edgeid) {
+      if (s.connectKind === 'state') s.connectToEdge(state.fromNode.id, el.dataset.edgeid);
+      return;
+    }
+    // Released on empty canvas (a group's background counts): offer the node to create at that spot.
+    if (!under || !wrapper.current?.querySelector('.react-flow')?.contains(under)) return;
+    if (under.closest('.react-flow__panel, .react-flow__edge, .react-flow__node:not(.react-flow__node-frame)')) return;
+    const from = state.fromNode.id;
+    const handle = state.fromHandle?.id ?? null;
+    const at = rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY });
+    const items = CONNECT_TO[s.connectKind].map((kind): MenuEntry => {
+      const [w, h] = SIZES[kind] ?? [56, 56];
+      const pos = { x: Math.round((at.x - w / 2) / 10) * 10, y: Math.round((at.y - h / 2) / 10) * 10 };
+      return { label: `New ${kind}`, onClick: () => useApp.getState().addNodeFrom(from, handle, kind, pos) };
+    });
+    setMenu({ x: pt.clientX, y: pt.clientY, items });
+  }, [rf]);
 
   const onNodeDragStart: OnNodeDrag<FNode> = useCallback((_e, _node, dragged) => {
     const s = useApp.getState();
@@ -201,7 +221,7 @@ export function Canvas() {
     const sel = s.nodes.filter((n) => n.selected);
     const one = sel.length === 1 ? sel[0] : null;
     const items: MenuEntry[] = [];
-    if (one && one.type !== 'note' && !s.sim) items.push({ label: 'Rename', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(one.id) });
+    if (one && one.type !== 'note' && !s.sim) items.push({ label: 'Rename', shortcut: 'F2', onClick: () => useUi.getState().setEditing(one.id) });
     items.push(
       {
         label: 'Duplicate',
@@ -253,7 +273,7 @@ export function Canvas() {
     const editable = edge.data?.kind === 'resource' || edge.data?.role !== 'trigger';
     const items: MenuEntry[] = [];
     if (editable && !s.sim)
-      items.push({ label: edge.data?.kind === 'resource' ? 'Edit amount' : 'Edit label', shortcut: 'Double-click', onClick: () => useUi.getState().setEditing(edge.id) }, 'sep');
+      items.push({ label: edge.data?.kind === 'resource' ? 'Edit amount' : 'Edit label', shortcut: 'F2', onClick: () => useUi.getState().setEditing(edge.id) }, 'sep');
     items.push({ label: 'Delete connection', shortcut: 'Del', danger: true, onClick: () => useApp.getState().deleteSelection() });
     setMenu({ x: e.clientX, y: e.clientY, items });
   }, []);
@@ -354,6 +374,19 @@ export function Canvas() {
         // a focused button or menu already handles Enter itself
         if (e.key === 'Enter' && (e.target as HTMLElement).closest('button, summary, a')) return;
         s.stepSim();
+      }
+      else if (e.key === 'F2') {
+        // rename the one selected node, or edit the one selected connection (same rules as a double-click)
+        if (s.sim) return;
+        const sel = s.nodes.filter((n) => n.selected);
+        const selEdges = s.edges.filter((x) => x.selected);
+        if (sel.length === 1 && !selEdges.length && sel[0].type !== 'note') {
+          e.preventDefault();
+          useUi.getState().setEditing(sel[0].id);
+        } else if (!sel.length && selEdges.length === 1 && (selEdges[0].data?.kind === 'resource' || selEdges[0].data?.role !== 'trigger')) {
+          e.preventDefault();
+          useUi.getState().setEditing(selEdges[0].id);
+        }
       }
       else if (e.key === 'Escape') s.resetSim();
       else if (e.key === '?') useUi.getState().setShortcutsOpen(true);

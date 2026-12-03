@@ -94,6 +94,8 @@ interface Actions {
   onConnect(c: Connection): void;
   connectToEdge(sourceId: string, edgeId: string): void;
   addNode(kind: NodeKind, pos: XYPosition): string;
+  /** Add a node and connect `sourceId` to it with the current connection type, as one undoable step. */
+  addNodeFrom(sourceId: string, sourceHandle: string | null, kind: NodeKind, pos: XYPosition): string;
   updateNode(id: string, patch: Partial<NodeData>): void;
   updateEdge(id: string, patch: Partial<EdgeData>): void;
   setSettings(patch: Partial<Settings>): void;
@@ -298,6 +300,19 @@ export const useApp = create<State & Actions>()((set, get) => {
       });
       edited();
       return n.id;
+    },
+
+    addNodeFrom(sourceId, sourceHandle, kind, pos) {
+      const id = get().addNode(kind, pos);
+      const past = get().past;
+      get().onConnect({ source: sourceId, target: id, sourceHandle, targetHandle: 't' });
+      // one undo step for the pair, and the new node (not the connection) stays selected, ready to rename
+      set({
+        past,
+        nodes: get().nodes.map((n) => (n.selected !== (n.id === id) ? { ...n, selected: n.id === id } : n)),
+        edges: get().edges.map((e) => (e.selected ? { ...e, selected: false } : e)),
+      });
+      return id;
     },
 
     updateNode(id, patch) {
