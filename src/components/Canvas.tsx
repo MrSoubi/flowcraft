@@ -86,6 +86,11 @@ interface Guide {
 
 const SNAP_DISTANCE = 6;
 const ADD_HERE: NodeKind[] = ['pool', 'source', 'drain', 'converter', 'gate', 'register'];
+/** Nodes offered when a connection is released on empty canvas: the ones that connection can usefully end at. */
+const CONNECT_TO: Record<'resource' | 'state', NodeKind[]> = {
+  resource: ['pool', 'drain', 'converter', 'gate', 'trader', 'delay', 'queue'],
+  state: ['pool', 'source', 'drain', 'converter', 'gate', 'register', 'delay', 'queue', 'end'],
+};
 
 export function Canvas() {
   const nodes = useApp((s) => s.nodes);
@@ -115,11 +120,26 @@ export function Canvas() {
   const onConnectEnd = useCallback((event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
     if (state.isValid || !state.fromNode) return;
     const s = useApp.getState();
-    if (s.connectKind !== 'state') return;
     const pt = 'changedTouches' in event ? event.changedTouches[0] : event;
-    const el = document.elementFromPoint(pt.clientX, pt.clientY)?.closest<HTMLElement>('[data-edgeid]');
-    if (el?.dataset.edgeid) s.connectToEdge(state.fromNode.id, el.dataset.edgeid);
-  }, []);
+    const under = document.elementFromPoint(pt.clientX, pt.clientY);
+    const el = under?.closest<HTMLElement>('[data-edgeid]');
+    if (el?.dataset.edgeid) {
+      if (s.connectKind === 'state') s.connectToEdge(state.fromNode.id, el.dataset.edgeid);
+      return;
+    }
+    // Released on empty canvas (a group's background counts): offer the node to create at that spot.
+    if (!under || !wrapper.current?.querySelector('.react-flow')?.contains(under)) return;
+    if (under.closest('.react-flow__panel, .react-flow__edge, .react-flow__node:not(.react-flow__node-frame)')) return;
+    const from = state.fromNode.id;
+    const handle = state.fromHandle?.id ?? null;
+    const at = rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY });
+    const items = CONNECT_TO[s.connectKind].map((kind): MenuEntry => {
+      const [w, h] = SIZES[kind] ?? [56, 56];
+      const pos = { x: Math.round((at.x - w / 2) / 10) * 10, y: Math.round((at.y - h / 2) / 10) * 10 };
+      return { label: `New ${kind}`, onClick: () => useApp.getState().addNodeFrom(from, handle, kind, pos) };
+    });
+    setMenu({ x: pt.clientX, y: pt.clientY, items });
+  }, [rf]);
 
   const onNodeDragStart: OnNodeDrag<FNode> = useCallback((_e, _node, dragged) => {
     const s = useApp.getState();

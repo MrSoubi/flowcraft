@@ -8,6 +8,7 @@ All notable changes to Flowcraft are listed here. The format follows
 
 ### Added
 - `F2` renames the selected node or edits the selected connection's label.
+- Releasing a connection on empty canvas offers a menu of nodes to create and connect at that spot.
 
 ## [0.1.0] - 2026-12-02
 

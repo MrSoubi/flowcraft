@@ -68,6 +68,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
     'Diagram',
     [
       ['F2 or double-click', 'Rename a node or edit a connection'],
+      ['Drag to empty canvas', 'Connect to a new node'],
       ['R / S', 'Draw resource / state connections'],
       ['Delete', 'Remove the selection'],
       ['Shift + drag', 'Select an area'],

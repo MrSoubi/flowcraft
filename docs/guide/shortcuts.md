@@ -7,6 +7,7 @@ Press `?` in the app to show this list at any time.
 | Key | Action |
 |---|---|
 | `F2` or double-click | Rename the selected node, or edit the selected connection's label |
+| Drag a connection to empty canvas | Choose a new node to create and connect there |
 | `R` | Draw resource connections |
 | `S` | Draw state connections |
 | `Delete` or `Backspace` | Remove the selection |
